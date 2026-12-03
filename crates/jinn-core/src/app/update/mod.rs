@@ -182,6 +182,13 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
         }
 
         Action::OpenFile { path, line } => open_file(state, path, line, &mut fx),
+        Action::ShowFile(path) => {
+            let from = state.focused();
+            open_file(state, path, None, &mut fx);
+            if state.panes.contains_key(&from) {
+                focus(state, from);
+            }
+        }
         Action::OpenFinder => {
             state.mode = Mode::Finder;
             fx.push(Effect::OpenFinder);

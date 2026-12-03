@@ -17,7 +17,6 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget};
 
-use super::binding;
 use crate::pane::{Pane, PaneOutcome, RenderCtx};
 use crate::theme::{Glyphs, Theme};
 
@@ -112,6 +111,24 @@ const SKETCH: &[&[(&str, Ink)]] = &[
 
 const LOGO_ASCII: [&str; 1] = ["J I N N"];
 
+/// The `ctrl+]` key of command `id` (empty if it has none). The welcome screen shows only
+/// these: they work the same in every terminal and every pane, unlike `cmd` and
+/// `ctrl+shift` keys, which depend on what the terminal reports.
+fn leader_key(state: &AppState, id: &str) -> String {
+    let leader = format!("{} ", jinn_core::app::keymap::LEADER);
+    state
+        .keymap
+        .bindings_for(id)
+        .into_iter()
+        .find(|k| k.starts_with(&leader))
+        // `ctrl+] shift+f` reads as `ctrl+] F`, as in the leader box.
+        .map(|k| match k.strip_prefix(&format!("{leader}shift+")) {
+            Some(c) if c.chars().count() == 1 => format!("{leader}{}", c.to_uppercase()),
+            _ => k,
+        })
+        .unwrap_or_default()
+}
+
 /// How a row's detail reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tone {
@@ -144,12 +161,7 @@ impl Entry {
             .map_or(Action::OpenPalette, |c| c.action.clone());
         Entry {
             label: label.to_string(),
-            key: state
-                .keymap
-                .bindings_for(id)
-                .into_iter()
-                .next()
-                .unwrap_or_default(),
+            key: leader_key(state, id),
             detail: String::new(),
             tone: Tone::Dim,
             help,
@@ -419,12 +431,7 @@ fn guide(state: &AppState, t: &Theme, g: &Glyphs) -> Vec<Line<'static>> {
         ("[x]", "[ ]")
     };
     for (label, id, ok) in steps {
-        let key = state
-            .keymap
-            .bindings_for(id)
-            .into_iter()
-            .next()
-            .unwrap_or_default();
+        let key = leader_key(state, id);
         out.push(Line::from(vec![
             Span::styled(
                 format!("  {} ", if ok { yes } else { no }),
@@ -576,14 +583,13 @@ impl Pane for WelcomePane {
         self.entries = start;
         self.entries.extend(recent(state));
         self.selected = self.selected.min(self.entries.len().saturating_sub(1));
-        // Rows the list needs: titles, entries, the keyboard warning, the footer.
+        // Rows the list needs: titles, entries, the footer.
         let recent_rows = if self.entries.len() > self.recent_from {
             2
         } else {
             0
         };
-        let warning_rows = if state.full_keyboard { 0 } else { 3 };
-        let list_rows = (1 + self.entries.len() + recent_rows + warning_rows + 3) as u16;
+        let list_rows = (1 + self.entries.len() + recent_rows + 3) as u16;
 
         // Header. Wide: the big logo and tagline beside a drawing of a workspace.
         // Narrower: the big logo alone, then the small one with the tagline beside it.
@@ -599,11 +605,12 @@ impl Pane for WelcomePane {
             ),
             Line::styled(
                 format!(
-                    "v{} {} {} for every shortcut {} ctrl+p for every command",
+                    "v{} {} {} for every shortcut {} {} for every command",
                     env!("CARGO_PKG_VERSION"),
                     g.dot,
-                    binding(state, "help.open"),
+                    leader_key(state, "help.open"),
                     g.dot,
+                    leader_key(state, "palette.open"),
                 ),
                 t.dimmed(),
             ),
@@ -663,7 +670,7 @@ impl Pane for WelcomePane {
                         "v{} {} {} every shortcut",
                         env!("CARGO_PKG_VERSION"),
                         g.dot,
-                        binding(state, "help.open")
+                        leader_key(state, "help.open")
                     ),
                     t.dimmed(),
                 ),
@@ -689,18 +696,6 @@ impl Pane for WelcomePane {
                 head.extend(short);
             }
         }
-        // Without the keyboard protocol some keys misfire: say so up front.
-        if !state.full_keyboard {
-            head.push(Line::raw(""));
-            head.push(Line::styled(
-                "⚠ This terminal does not report every key: ctrl+shift+letter acts as ctrl+letter (ctrl+] keys work).",
-                Style::new().fg(t.warn),
-            ));
-            head.push(Line::styled(
-                "  iTerm2: Profiles > Keys > General > \"Report keys using CSI u\" (kitty, Ghostty, WezTerm: on already).",
-                t.dimmed(),
-            ));
-        }
         head.push(Line::raw(""));
         let head_h = (head.len() as u16).min(area.height);
         Paragraph::new(head).render(area, buf);
@@ -719,7 +714,7 @@ impl Pane for WelcomePane {
                 Line::styled(
                     format!(
                         "{arrows} choose {sep} enter run {sep} 1-9 a recent folder {sep} {} every command",
-                        binding(state, "palette.open")
+                        leader_key(state, "palette.open")
                     ),
                     t.dimmed(),
                 ),

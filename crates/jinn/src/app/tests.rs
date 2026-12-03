@@ -692,7 +692,7 @@ async fn drag_divider_resizes_and_mouse_edits_text() {
     type_keys(&mut a, "N");
     assert_eq!(editor_text(&a).unwrap(), "N one\nnothing\n");
 
-    // Clicking a file in the tree opens it in the editor.
+    // Clicking a file in the tree opens it in the editor, and the tree keeps focus.
     a.draw(&mut term).unwrap();
     let tree = a.state.tab().root.leaves()[0];
     assert_eq!(a.state.kind_of(tree), Some(PaneKind::FileTree));
@@ -701,10 +701,13 @@ async fn drag_divider_resizes_and_mouse_edits_text() {
     a.on_input(click(5, 4));
     a.on_input(click(5, 6));
     pump(&mut a, "open from tree", |a| {
-        editor_text(a).as_deref() == Some("target/\n")
+        a.panes
+            .get(editor)
+            .and_then(|p| p.doc())
+            .is_some_and(|d| d.borrow().text() == "target/\n")
     })
     .await;
-    assert_eq!(a.state.focused(), editor);
+    assert_eq!(a.state.focused(), tree);
 }
 
 #[tokio::test]

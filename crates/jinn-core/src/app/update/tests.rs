@@ -387,6 +387,25 @@ fn open_file_replaces_welcome_then_reuses_editor() {
 }
 
 #[test]
+fn showing_a_file_from_the_tree_keeps_the_focus_there() {
+    let mut s = st();
+    update(&mut s, Action::ToggleFileTree);
+    let tree = s.focused();
+    assert_eq!(s.kind_of(tree), Some(PaneKind::FileTree));
+    let fx = update(&mut s, Action::ShowFile(PathBuf::from("/w/a.rs")));
+    assert!(fx.iter().any(|e| matches!(e, Effect::OpenInPane { .. })));
+    assert_eq!(s.focused(), tree, "the tree keeps focus");
+    let editor = s.tab().last_main.unwrap();
+    assert_eq!(s.kind_of(editor), Some(PaneKind::Editor));
+    assert_eq!(s.paths.get(&editor), Some(&PathBuf::from("/w/a.rs")));
+    // The next file replaces it in the same editor.
+    update(&mut s, Action::ShowFile(PathBuf::from("/w/b.rs")));
+    assert_eq!(s.focused(), tree);
+    assert_eq!(s.paths.get(&editor), Some(&PathBuf::from("/w/b.rs")));
+    assert_consistent(&s);
+}
+
+#[test]
 fn open_from_file_tree_targets_last_main_pane() {
     let mut s = st();
     open(&mut s, "/w/a.rs");

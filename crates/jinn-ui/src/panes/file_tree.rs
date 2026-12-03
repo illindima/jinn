@@ -109,10 +109,8 @@ impl FileTreePane {
             self.toggle(self.selected);
             PaneOutcome::Consumed
         } else if let Some(index) = &self.index {
-            PaneOutcome::Action(Action::OpenFile {
-                path: index.abs(&row.rel),
-                line: None,
-            })
+            // The file opens beside the tree; the tree keeps focus, so browsing goes on.
+            PaneOutcome::Action(Action::ShowFile(index.abs(&row.rel)))
         } else {
             PaneOutcome::Consumed
         }
@@ -346,10 +344,9 @@ mod tests {
         p.handle_key(Key::char('j'));
         assert_eq!(
             p.handle_key(Key::plain(KeyCode::Enter)),
-            PaneOutcome::Action(Action::OpenFile {
-                path: PathBuf::from("/w").join("src").join("ui").join("view.rs"),
-                line: None
-            })
+            PaneOutcome::Action(Action::ShowFile(
+                PathBuf::from("/w").join("src").join("ui").join("view.rs")
+            ))
         );
         // h on a file goes to its parent, h on an open dir collapses it.
         p.handle_key(Key::char('h'));
@@ -379,10 +376,9 @@ mod tests {
         let out = p.handle_mouse(click(7), 1); // "  main.rs"
         assert_eq!(
             out,
-            PaneOutcome::Action(Action::OpenFile {
-                path: PathBuf::from("/w").join("src").join("main.rs"),
-                line: None
-            })
+            PaneOutcome::Action(Action::ShowFile(
+                PathBuf::from("/w").join("src").join("main.rs")
+            ))
         );
         p.handle_mouse(
             Mouse {
@@ -397,7 +393,7 @@ mod tests {
         // The next click maps through the scroll offset: row 0 of the view is "Cargo.toml".
         let out = p.handle_mouse(click(5), 1);
         assert!(
-            matches!(out, PaneOutcome::Action(Action::OpenFile { ref path, .. }) if path.ends_with("Cargo.toml"))
+            matches!(out, PaneOutcome::Action(Action::ShowFile(ref path)) if path.ends_with("Cargo.toml"))
         );
     }
 

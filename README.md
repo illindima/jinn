@@ -156,8 +156,8 @@ lists every key for the modifier in use.
 Mouse: click a pane or tab to focus it, drag a pane border to resize, and the wheel scrolls
 whatever is under the pointer. In the editor, click places the cursor, drag selects,
 double/triple click selects a word/line, `shift+click` extends, `alt+click` adds a cursor and
-clicking a line number selects the line. One click opens a file in the tree or a search
-result; the palette and go-to-file lists are clickable too.
+clicking a line number selects the line. One click opens a search result, or a file in the tree
+(the tree keeps focus, so you can keep browsing: `ctrl+]` and an arrow moves to the file); the palette and go-to-file lists are clickable too.
 
 **Keyboard support.** At start Jinn asks the terminal for the kitty keyboard protocol
 (iTerm2 3.5+, kitty, Ghostty, WezTerm, Alacritty, foot, recent Konsole answer yes). With it

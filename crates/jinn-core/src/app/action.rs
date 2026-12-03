@@ -80,6 +80,8 @@ pub enum Action {
         path: PathBuf,
         line: Option<usize>,
     },
+    /// Opens a file like `OpenFile`, but focus stays where it is (the file tree).
+    ShowFile(PathBuf),
     OpenFinder,
     CloseFinder,
     /// Opens/focuses the file tree, or closes it if it has focus.
