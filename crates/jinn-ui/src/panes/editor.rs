@@ -474,7 +474,9 @@ impl EditorPane {
         } else {
             0
         };
-        let mark_w: u16 = u16::from(self.marks.as_ref().is_some_and(|m| !m.is_empty()));
+        // The change-mark column is always there, so the text does not shift sideways when
+        // the first line changes (or the last change is undone).
+        let mark_w: u16 = 1;
         let gutter_w = blame_w + mark_w + (digits + 1) as u16;
         if area.width <= gutter_w + 1 {
             return;
@@ -1020,6 +1022,19 @@ mod tests {
 
     fn row(buf: &Buffer, y: u16) -> String {
         (0..buf.area.width).map(|x| buf[(x, y)].symbol()).collect()
+    }
+
+    #[test]
+    fn text_stays_put_when_lines_become_changed() {
+        let mut p = pane("one\ntwo\n", "a.txt");
+        let before = row(&draw(&mut p, 30, 4), 0);
+        let version = p.doc.as_ref().unwrap().borrow().version();
+        let marks: LineMarks = std::sync::Arc::new(vec![(0..1, jinn_diff::Mark::Modified)]);
+        p.on_message(PaneMsg::Marks { version, marks });
+        let after = row(&draw(&mut p, 30, 4), 0);
+        let text_at = |r: &str| r[..r.find("one").unwrap()].chars().count();
+        assert_eq!(text_at(&before), text_at(&after), "{before:?} → {after:?}");
+        assert_ne!(before, after, "the mark is drawn");
     }
 
     #[test]

@@ -25,6 +25,8 @@ pub enum Mode {
     Mcp,
     /// A Claude Code hook: report the event on stdin to Jinn (`jinn hook`).
     Hook,
+    /// Show each key as Jinn reads it (`jinn keys`).
+    Keys,
 }
 
 pub const USAGE: &str = "\
@@ -35,6 +37,8 @@ USAGE:
     jinn mcp [--workspace FOLDER]   Serve the notes (second brain) as an MCP server on
                                      stdin/stdout, for Claude Code, Copilot CLI…
     jinn hook                       Used by Claude Code hooks to report agent status
+    jinn keys                       Show each key as Jinn receives it (esc twice quits):
+                                     to check what your terminal sends
 
 ARGS:
     [FOLDER]                   Workspace folder to open (default: current directory)
@@ -80,6 +84,9 @@ impl Args {
                 "hook" if out.workspace.is_none() && out.mode == Mode::Run => {
                     set_mode(&mut out, Mode::Hook)?;
                 }
+                "keys" if out.workspace.is_none() && out.mode == Mode::Run => {
+                    set_mode(&mut out, Mode::Keys)?;
+                }
                 "-w" | "--workspace" => {
                     let path = it.next().ok_or("--workspace needs a folder")?;
                     if out.workspace.is_some() {
@@ -120,6 +127,7 @@ mod tests {
     fn parses_options() {
         assert_eq!(parse(&[]).unwrap(), Args::default());
         assert_eq!(parse(&["-V"]).unwrap().mode, Mode::Version);
+        assert_eq!(parse(&["keys"]).unwrap().mode, Mode::Keys);
         let a = parse(&["--config", "x.yaml", "--startup-probe"]).unwrap();
         assert_eq!(a.config, Some(PathBuf::from("x.yaml")));
         assert_eq!(a.mode, Mode::StartupProbe);

@@ -2,6 +2,7 @@
 
 mod app;
 mod args;
+mod keys;
 mod logging;
 mod services;
 
@@ -66,7 +67,7 @@ fn run(args: Args, started: Instant) -> anyhow::Result<()> {
             app::agent::run_hook(&input, events.as_deref());
             return Ok(());
         }
-        Mode::Run | Mode::StartupProbe | Mode::PrintPaths | Mode::Mcp => {}
+        Mode::Run | Mode::StartupProbe | Mode::PrintPaths | Mode::Mcp | Mode::Keys => {}
     }
 
     let paths = Paths::detect()?;
@@ -114,6 +115,9 @@ fn run(args: Args, started: Instant) -> anyhow::Result<()> {
         jinn_core::config::ModifierMode::Ctrl => false,
         jinn_core::config::ModifierMode::Auto => cfg!(target_os = "macos") && full_keyboard,
     };
+    if args.mode == Mode::Keys {
+        return keys::run(full_keyboard, use_cmd);
+    }
     let (keymap, keymap_warnings) = Keymap::with_options(&config.keymap.bindings, use_cmd);
     warnings.extend(keymap_warnings);
 

@@ -5,11 +5,11 @@ expression: "h.draw(80, 12)"
 ---
 " 1:main.rs +1                                                              jinn "
 "╭ 1 Files: w  × ─╮┏ 2 main.rs ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ × ━┓"
-"│ ▾ src          │┃   1 fn main() {                                            ┃"
-"│     lib.rs     │┃   2     let greeting = "héllo, 世界";                      ┃" Hidden by multi-width symbols: [(52, " "), (54, " ")]
-"│     main.rs    │┃   3     println!("{greeting}");                            ┃"
-"│   Cargo.toml   │┃   4 }                                                      ┃"
-"│   README.md    │┃   5                                                        ┃"
+"│ ▾ src          │┃    1 fn main() {                                           ┃"
+"│     lib.rs     │┃    2     let greeting = "héllo, 世界";                     ┃" Hidden by multi-width symbols: [(53, " "), (55, " ")]
+"│     main.rs    │┃    3     println!("{greeting}");                           ┃"
+"│   Cargo.toml   │┃    4 }                                                     ┃"
+"│   README.md    │┃    5                                                       ┃"
 "│                │┃                                                            ┃"
 "│                │┃                                                            ┃"
 "│                │┃                                                            ┃"
