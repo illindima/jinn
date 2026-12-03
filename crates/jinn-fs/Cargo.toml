@@ -1,0 +1,24 @@
+[package]
+name = "jinn-fs"
+description = "Jinn workspace: gitignore-aware file index, file watcher, project search"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+jinn-core.workspace = true
+ignore.workspace = true
+globset.workspace = true
+notify.workspace = true
+notify-debouncer-full.workspace = true
+grep-searcher.workspace = true
+grep-regex.workspace = true
+grep-matcher.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,451 @@
+# Jinn architecture
+
+Jinn is a terminal workspace for working with AI coding agents: Claude Code, Copilot CLI
+and others run in panes beside the editor, the file tree, git and a second brain of notes,
+on Windows, macOS and Linux. This document explains how it is built: the layers, what each
+crate and module does, how data moves through them, and the configuration.
+
+## 1. Layers
+
+Jinn is an onion. The inside knows nothing of the outside; each ring may use only the rings
+inside it. `crates/jinn/tests/layers.rs` fails the build when a crate reaches outward.
+
+```
+ ┌───────────────────────────────────────────────────────────────────────────┐
+ │ root      jinn            the binary: wires adapters to the domain, runs   │
+ │                           the event loop and executes effects              │
+ │ ┌───────────────────────────────────────────────────────────────────────┐ │
+ │ │ ui        jinn-ui        draws state, turns keys into Actions          │ │
+ │ │ adapters  jinn-sys  jinn-fs  jinn-git  jinn-term  jinn-store           │ │
+ │ │           jinn-brain     the outside world, behind domain types        │ │
+ │ │ ┌───────────────────────────────────────────────────────────────────┐ │ │
+ │ │ │ domain  jinn-core  jinn-editor  jinn-diff                         │ │ │
+ │ │ │         plain data and pure functions; no I/O, no threads         │ │ │
+ │ │ └───────────────────────────────────────────────────────────────────┘ │ │
+ │ └───────────────────────────────────────────────────────────────────────┘ │
+ └───────────────────────────────────────────────────────────────────────────┘
+```
+
+| Crate | Ring | Depends on (Jinn crates) | What it is |
+|---|---|---|---|
+| `jinn-diff` | domain | — | line and word diffs, side-by-side rows, partial apply, conflict markers |
+| `jinn-core` | domain | diff | the model, the app state and its reducer, commands, keymap, config schema |
+| `jinn-editor` | domain | core | documents, selections, undo tree, search, vim, syntax highlighting |
+| `jinn-sys` | adapter | core | OS paths, terminal setup, capabilities, shells, process trees; the only crate with `cfg(windows)` |
+| `jinn-fs` | adapter | core | file index scan, watcher, project search |
+| `jinn-git` | adapter | core, diff, sys | a repository: status, diffs, staging, commits, branches, log, remotes |
+| `jinn-term` | adapter | core, sys | PTYs (ConPTY on Windows), VT emulation, input encoding |
+| `jinn-store` | adapter | — | SQLite: each folder's last layout |
+| `jinn-brain` | adapter | core, sys | Markdown notes, retrieval, context packs, the MCP server |
+| `jinn-ui` | ui | core, editor, diff, term | ratatui rendering, the `Pane` trait and every pane, theme |
+| `jinn` | root | all | CLI, event loop, effect executor, background services |
+
+Two rules keep it honest:
+
+- **Domain types flow outward, never in.** Adapters return `jinn_core::model` types
+  (`FileIndex`, `Hit`, `git::Status`, `Note`), so the reducer and the UI never see gix,
+  notify, rusqlite or tantivy.
+- **One exception, written down.** `jinn-ui`'s terminal pane draws `jinn-term`'s live grid
+  directly: copying it into a domain type every frame would cost more than the rule is worth.
+
+## 2. Modules
+
+### jinn-core
+
+```
+model/            what Jinn is about — plain data, serde, no behaviour beyond the data's own
+  layout.rs       PaneId, PaneKind, Node (the split tree), Dir, Axis, LayoutSnapshot
+  geometry.rs     Rect, and splitting it
+  key.rs input.rs Key { code, mods }, mouse and paste events: Jinn's own, not crossterm's
+  files.rs        FileIndex: the folder's files, sorted, relative, '/'-separated
+  find.rs         FindRequest, SearchQuery, Hit, SearchStats
+  git/            Status, Change, Commit + GraphBuilder, Branch, Stash, FileDiffView, …
+  agent.rs        AgentInfo, AgentStatus, AgentSaved
+  note.rs         Note, Kind, Scope, front-matter, slugs
+app/              the application: state and the only code that changes it
+  state.rs        AppState, Tab, Mode, Status
+  action.rs       Action (what happened), Effect (what to do about it), GitCommand
+  update/         update(state, action) -> Vec<Effect>
+    mod.rs        the dispatch: one match over Action
+    keys.rs       on_key: chords, modes, which keys a terminal pane may keep
+    panes.rs      split, close, focus, resize, move
+    agents.rs     placing and tracking agent panes
+    tabs.rs       closing tabs
+  command.rs      COMMANDS: id, palette title, Action
+  keymap.rs       key sequences → command ids, defaults, user bindings
+  palette.rs      fuzzy matching over commands
+  prompt.rs       the one-line prompt overlay
+config/           the YAML schema
+  mod.rs          Config, ProjectConfig, parsing with warnings, the commented template
+  setup.rs        Setup → LayoutSnapshot
+```
+
+### Adapters
+
+| Crate | Modules |
+|---|---|
+| `jinn-sys` | `paths` (config/data/state dirs, overrides), `terminal` (raw mode, restore, panic hook, notifications), `caps` (what the terminal supports), `input` (crossterm → `Key`), `shells` (installed shells), `process` (process trees) |
+| `jinn-fs` | `index` (`scan`, `scan_dir`, ignore rules), `watcher` (debounced, filtered batches), `search` (ripgrep's searcher, streaming hits) |
+| `jinn-git` | `status`, `log`, `refs` (parsers of git's porcelain output), `ops` (`Repo`: reads through gix, writes through the git CLI), `cli` (running git non-interactively) |
+| `jinn-term` | `terminal` (`Terminal::spawn`, the reader and waiter threads, the grid), `input` (keys, paste and mouse to bytes) |
+| `jinn-store` | `Store`: `latest_for(folder)`, `save_state`, `load_state` |
+| `jinn-brain` | `store` (notes on disk, project brain setup), `brain` (the index and retrieval), `embed` (`Embedder`), `mcp` (`jinn mcp`), `secrets` (scanning captures), `clock` |
+
+### jinn-ui
+
+```
+view/            the frame: tab bar, panes, status bar, overlays
+  mod.rs         render(), FrameLayout (where everything was drawn, for the mouse)
+  tabs.rs leader.rs panes.rs status.rs overlays.rs
+pane.rs          the Pane trait, PaneOutcome, Request, PaneMsg
+panes/           one file per pane: editor, file_tree, search, git, diff, log, terminal,
+                 agents, brain, welcome, help, scratch
+finder.rs find.rs  the go-to-file and Find in Files overlays
+theme.rs         colours and glyph sets
+```
+
+### jinn (the binary)
+
+```
+main.rs          CLI modes (run, hook, mcp, probes), config, terminal guard, runtime
+args.rs          argument parsing
+logging.rs       tracing to <state>/logs
+services.rs      AppMsg (results of background work), DocStore, file load/save, clipboard
+app/
+  mod.rs         App: state + panes + services; dispatch()
+  run.rs         run_loop: select over input, Actions, AppMsgs and deadlines; draw
+  input.rs       mouse: focus, drag dividers, multi-click
+  effects.rs     run_effects: one arm per Effect
+  events.rs      AppMsg and PaneOutcome handling, status timeouts
+  session.rs     the folder's saved layout, and its setup
+  agent.rs term.rs git.rs brain.rs find.rs nav.rs   one service each
+```
+
+## 3. Data flow
+
+Everything that changes state is an `Action` through one pure function. Everything that
+touches the world is an `Effect` the app runs. Results come back as messages that become
+`Action`s or pane updates.
+
+```
+  terminal ──crossterm──► jinn-sys::input ──► Key / Mouse / Paste
+                                                   │
+                         ┌─────────────────────────┤
+                         ▼                         ▼
+             core::on_key (keymap, modes)    focused Pane::handle_key
+                         │                         │ PaneOutcome::{Action, Request}
+                         ▼                         ▼
+   ┌──────────►  core::update(&mut AppState, Action) ──► Vec<Effect>
+   │                                                        │
+   │                                     app::run_effects (the only I/O switch)
+   │                     ┌──────────────┬───────────┼────────────┬──────────────┐
+   │                spawn/drop panes  file I/O   git ops    terminals/agents   brain
+   │                     │          (blocking pool, threads, child processes)
+   │                     ▼
+   │           AppMsg / PaneMsg over mpsc ──► app::events
+   └──────────────────── Action ◄──────────────┘          └──► PaneMsg into a Pane
+
+  draw:  run_loop (when dirty, ≤ max_fps) ──► jinn_ui::render(&AppState, &mut Panes, &Theme)
+```
+
+- **State** (`AppState`) is plain data: tabs and their split trees, pane kinds, focus, mode,
+  the pending chord, status, agents. No handles, no trait objects. Tests build one, send
+  Actions and look at the state and the Effects.
+- **Panes** (`Box<dyn Pane>`) live in the app, keyed by `PaneId`. They own what is too big
+  or too live for the state: an editor's view, a terminal. They never do I/O: they return a
+  `Request` (save this, stage that) and receive results as a `PaneMsg`.
+- **The keyboard and the palette are the same path.** A key resolves to a command id; a
+  command is an `Action`; the palette runs the same `Action`.
+- **Rendering pulls.** The loop draws only when something marked the frame dirty, at most
+  `ui.max_fps` times a second. Idle, it sleeps on its channels: ~0% CPU.
+
+A worked example, `ctrl+] v`:
+
+1. crossterm reports two key presses; `jinn_sys::input` makes them `Key`s.
+2. `on_key` holds `ctrl+]` as a pending chord, then resolves `v` to `pane.split_right`.
+3. `update` runs `Action::Split { axis: Horizontal, kind: Scratch }`: it wraps the focused leaf in a `Node::Split`,
+   records the new pane's kind and returns `Effect::SpawnPane { id, kind }`.
+4. `run_effects` builds the pane object (`self.panes.spawn(id, kind)`; a terminal or agent
+   pane also starts its program) and marks the frame dirty.
+5. The next frame lays out the tree and draws both panes.
+
+## 4. Layout model
+
+- A **tab** owns a binary layout tree: `Node::Leaf(PaneId)` or
+  `Node::Split { axis, ratio, first, second }`. Binary splits keep split/close/resize simple
+  and predictable; any n-way tiling can be expressed as nested splits.
+- Geometry is computed by the core into its own `Rect` type, so focus-by-direction
+  (`ctrl+] h/j/k/l`) and click-to-focus are pure, tested functions.
+- **Zoom** renders only the focused pane at full size without changing the tree.
+- **Saved layouts**: the tab list (trees, pane kinds, files, shells, agents) serializes to
+  JSON as a `LayoutSnapshot`: kept per folder in the database, and by hand with
+  `Layout: Save` / `Layout: Load`. A setup (§8) becomes the same snapshot.
+
+## 5. Input, keymap and commands
+
+- Terminal events are translated into the core's own `Key { code, mods }` type, so the core
+  stays independent of crossterm. On Windows, key **release** events are dropped at
+  translation time (crossterm reports press *and* release there).
+- The keymap maps **key sequences** to command ids: `"ctrl+] v" = "pane.split_right"`.
+  The resolver holds a pending prefix. An exact match runs the command, a prefix waits for
+  more keys, and anything else falls through to the focused pane. `Esc` cancels a pending chord.
+- **Commands** are a static registry of `{ id, title, action }`. The palette fuzzy-matches
+  over titles and ids (nucleo-matcher), and the keymap binds to ids. User config can rebind
+  or unbind (`""`) any key.
+- `keymap.mode: vim` turns on modal editing in editor panes.
+
+## 5a. Files and editor
+
+- **Documents** (`jinn_editor::Document`) hold a rope with the file's original bytes
+  decoded (line endings untouched, so saving is byte-exact), the encoding, an undo tree and
+  per-document syntax state. Edits are `ChangeSet`s (sorted, non-overlapping, in char
+  offsets); applying one returns its inverse and the tree-sitter `InputEdit`s.
+- **Views** (`jinn_editor::Editor`) hold selections (multi-cursor), scroll, prompt and vim
+  state. Several editor panes can show one document: the app's `DocStore` shares it as
+  `Rc<RefCell<Document>>` on the UI thread. Each view re-clamps its selections when the
+  document version changes under it.
+- **Panes never do I/O.** An editor returns `PaneOutcome::Request(Save(doc))`; the app
+  snapshots the rope (O(1) clone), encodes and writes it on the blocking pool, then marks
+  the saved undo node. Opening goes the other way: `Action::OpenFile` → reducer picks the
+  target pane (focus an editor already showing the file, else reuse the focused or last
+  focused main pane, replacing a placeholder) → `Effect::OpenInPane` → load on the blocking
+  pool → `PaneMsg::Doc`.
+- **Highlighting:** after every update the app asks each document for a parse job (only if
+  its version changed). One `jinn-syntax` thread keeps a tree per document, coalesces
+  queued jobs, reparses incrementally and sends the tree back; it is installed only if the
+  document has not changed since. Meanwhile the UI applies edits to its copy of the tree, so
+  colors stay roughly right while typing. Rendering runs highlight queries over the visible
+  byte range only.
+- **Workspace services** (`jinn-fs`): the file index is a sorted `Vec` of `/`-separated
+  relative paths behind an `Arc` (copy-on-write when it changes). The watcher filters events
+  with the same ignore rules as the scan; a `.gitignore` edit or an OS overflow triggers a
+  full rescan. Project search walks the index with ripgrep's searcher on a thread pool and
+  streams hits per file; a newer search cancels the older one through an `AtomicBool`, and
+  results carry a generation number so stale batches are dropped.
+- **Overlays:** the go-to-file finder is UI state owned by the app (`Mode::Finder` in the
+  core routes keys to it). nucleo matches on its own threads and wakes the loop through
+  `AppMsg::Redraw`.
+
+## 5b. Git
+
+- **Two engines.** `jinn-git` reads with gix (status, blobs at `HEAD` and in the index)
+  and writes with the git CLI (stage, commit, branches, stash, network), so hooks,
+  credential helpers, `core.sshCommand`, filters and the user's config behave exactly as in
+  a shell. Every CLI call is non-interactive (`GIT_TERMINAL_PROMPT=0`, batch-mode SSH,
+  stdin closed unless used, `CREATE_NO_WINDOW` on Windows) and passes paths as NUL-separated
+  literal pathspecs on stdin.
+- **Line staging** never builds patches. For a selection of changed lines the new index
+  content is computed directly (`jinn_diff::apply_selected` over a zero-context diff),
+  written with `git hash-object -w` and put in the index with `git update-index
+  --cacheinfo`, keeping the file mode. Unstaging is the same between `HEAD` and the index;
+  discarding is the same between the index and the work tree (written atomically). A
+  selection that covers every change becomes the whole-file operation. CRLF work trees with
+  an LF index (`core.autocrlf`) are diffed without the CRs and restored on discard.
+- **The app's git service** (`jinn/src/app/git.rs`) owns the `Repo` (an
+  `Arc<ThreadSafeRepository>` underneath). Index and work-tree writes run in order on one
+  `jinn-git` thread; status refreshes coalesce (one running, at most one queued) and are
+  triggered by watcher batches, by `FsChange::GitMeta` (the watcher folds `.git/index`,
+  `HEAD`, refs and operation files into one signal per batch, and ignores lock files and
+  objects), by terminal focus and after operations. Network operations run on the blocking
+  pool, one at a time, streaming progress lines into `GitSummary.busy`.
+- **Panes stay I/O-free.** The Source Control, Diff and History panes return
+  `Request::Git(GitRequest)`; results come back as `PaneMsg`s (`GitStatus`, `GitRefs`,
+  `Diff`, `LogPage`, `Marks`, `Blame`). The reducer only decides where panes go
+  (`Action::ToggleGit`, `OpenDiff`, `OpenLog`) and owns the one-line prompt overlay
+  (`Mode::Prompt`) used for clone URL and destination, branch names, stash messages and
+  folders.
+- **Gutter marks** compare each open document with its index version. The base text is
+  re-read when the status changes; marks are recomputed off the UI thread whenever the
+  document version changes (one job per file in flight).
+
+## 5c. Terminals
+
+- **Ownership.** A terminal pane's `PaneKind::Terminal` lives in the state like any pane;
+  `Action::NewTerminal { shell }` splits the main area and records the chosen shell. When
+  the app runs the `SpawnPane` effect it starts the program (`jinn_term::Terminal::spawn`)
+  and hands the `Terminal` to the pane in a `PaneMsg::Terminal`. From then on the pane owns
+  it: keys, paste and mouse are encoded (`jinn_term::input`) and written straight to the
+  PTY, and render reads the grid under a short lock. Dropping the pane drops the
+  `Terminal`, which kills its `ProcessTree`.
+- **Output.** A `jinn-pty-read` thread parses output into the `Term` and sets a dirty flag;
+  only the false→true transition sends `AppMsg::TerminalActivity(pane)`, so a flood of
+  output costs one message per drawn frame. The pane re-arms the flag and collects title,
+  bell and OSC 52 events. A `jinn-pty-wait` thread waits for the exit.
+- **Keys.** `on_key` forwards every key to a focused terminal (`PaneKind::captures_keys`)
+  except the reserved ones (`reserved_in_terminals` in `app/update/keys.rs`), which go through the
+  keymap as usual.
+
+## 5d. Agents
+
+- **The real CLIs.** An agent pane (`PaneKind::Agent`) is a terminal pane running
+  `claude`, `copilot` or a custom CLI; `AppState::agents` records each one's program,
+  name, status, last detail, Claude conversation id and whether its latest alert was seen.
+  `Action::NewAgent` places it (the first beside the main pane, later ones stacked under
+  the last agent); the app's `SpawnPane` handling builds the command (`app/agent.rs`).
+- **Claude Code's arguments:** `--resume <id>` (a restored or restarted agent),
+  `--model`, `--permission-mode`, `--settings <run dir>/hooks.json`, `--mcp-config` (the
+  brain's server) and `--append-system-prompt` (how to use the brain). The environment
+  names the pane's events file: `JINN_AGENT_EVENTS=<state>/agents/<pid>/<pane>.jsonl`.
+- **Status from hooks.** The hook settings run `"<jinn>" hook` on SessionStart,
+  UserPromptSubmit, PreToolUse, Notification, Stop and SessionEnd. `jinn hook` reads the
+  event on stdin, keeps the few fields status needs, appends one line to the events file,
+  prints nothing and always exits 0. The app reads new whole lines every 250 ms
+  (`poll_agents`, a run-loop deadline) and maps them with the pure `hook_status`:
+  SessionStart → ready (+ conversation id), UserPromptSubmit / PreToolUse → working (with
+  the prompt or `Tool target`), Notification → needs you (except the idle reminder),
+  Stop → done, SessionEnd → exited. A pane whose program ended is exited.
+- **Other agents** get status from terminal activity: sustained output → working, quiet
+  for 1.5 s after ≥ 4 s of work → done (shorter → ready), the bell → needs you.
+- **Alerts.** `Action::AgentStatus` updates the record in the reducer; a "needs you" or
+  "done" in a pane without focus clears `seen`, sets a status-bar message naming the pane
+  key and returns `Effect::Notify`, which the app turns into BEL + OSC 9 on the outer
+  terminal (`jinn_sys::terminal::notify`). Focusing the pane marks it seen.
+- **Attach.** `Pane::attachment()` gives the selection and where it is; the app formats a
+  file selection as `@path#Lx-y` (Claude Code reads it) and pastes it into the tab's agent.
+- **Restore.** Layout snapshots keep `(pane, AgentSaved { program, name, session })`;
+  restoring starts each agent again with `--resume`. A restart that exits within 10 s
+  drops the conversation id so the next start is fresh.
+
+## 6. Threading model
+
+```
+ main thread: runtime.block_on(run_loop) — the UI loop is the root future
+   ├─ crossterm EventStream (async; crossterm runs its own wake thread)
+   ├─ render (synchronous, bounded work: only visible rows)
+   └─ channel receivers: Actions, and AppMsg results from background work
+ tokio multi-thread runtime (2 workers; sized per milestone)
+   ├─ M0: layout save/load via spawn_blocking
+   ├─ M1: file load/save, index scans, project search via spawn_blocking
+   ├─ M2: git status, diffs, network operations and gutter marks via spawn_blocking
+   ├─ agents: hook events read every 250 ms on the UI thread (small appends)
+   └─ brain: indexing + embedding on a low-priority bounded worker pool
+ blocking pool (spawn_blocking): file I/O, scans, searches, gix operations, tantivy commits
+ dedicated threads: jinn-syntax (tree-sitter parses), jinn-git (index writes, in order), notify's watcher + debouncer,
+   per terminal: jinn-pty-read (parse output) and jinn-pty-wait (exit status),
+   nucleo's matcher pool (only while the finder is open), crossterm's input reader
+```
+
+- The UI loop never awaits I/O except event sources.
+- Never poll crossterm's `EventStream` with a throwaway waker (`now_or_never`). It keeps
+  the waker from the first pending poll, so later events would never wake the loop. Bursts
+  are coalesced by the frame-rate cap instead. Every service talks to the UI through
+  `tokio::sync::mpsc` channels carrying `Action`s or `AppMsg`s (heavy payloads: documents,
+  trees, search hits), and the UI wakes only when a message arrives.
+- Back-pressure: high-volume producers (PTY output, file events) write
+  into per-pane buffers and send a single coalesced "dirty" notification. They never send one
+  message per byte or event.
+- Shutdown: the app drops services in order; child processes are owned by process-tree
+  handles (Job Objects on Windows, process groups on Unix), so a crash cannot leave orphans.
+
+## 7. Platform abstraction
+
+`jinn-sys` hides OS differences behind small, tested functions:
+
+| Concern            | Windows                                       | macOS / Linux                                     |
+|--------------------|-----------------------------------------------|---------------------------------------------------|
+| Config dir         | `%APPDATA%\jinn`                             | `$XDG_CONFIG_HOME/jinn` or `~/.config/jinn`     |
+| Data dir           | `%LOCALAPPDATA%\jinn\data`                    | `$XDG_DATA_HOME/jinn` or `~/.local/share/jinn`  |
+| State / logs       | `%LOCALAPPDATA%\jinn\state\logs`             | `<state>/logs`; state = `$XDG_STATE_HOME/jinn` or `~/.local/state/jinn` |
+| Key events         | drop `Release`, AltGr handling                | press/repeat only                                 |
+| PTY           | ConPTY                                        | openpty                                           |
+| Process trees | Job Objects (kill on close)                   | process groups                                    |
+| Capabilities       | `WT_SESSION` ⇒ Windows Terminal; conhost fallback | `COLORTERM`, `TERM`                           |
+
+The `JINN_CONFIG_DIR`, `JINN_DATA_DIR` and `JINN_STATE_DIR` environment variables override
+every location (used by tests and portable installs). Known gaps are tracked in
+[PLATFORM_NOTES.md](PLATFORM_NOTES.md).
+
+## 8. Configuration
+
+`config.yaml` in the config dir (`jinn --print-default-config` prints the commented
+template). Every key has a default, so a missing or empty file is valid; unknown keys
+become a warning in the status bar, and a broken file falls back to the defaults with a
+warning. The schema is `jinn_core::config::Config`: `ui`, `keymap`, `terminal`, `agents`,
+`brain` and `setup`.
+
+### Setup
+
+`setup:` says what a folder opens with: tabs, how their panes split, and what runs in
+each. A folder's own `.jinn.yaml` (only `setup:`) wins over the one in `config.yaml`.
+
+```yaml
+setup:
+  tabs:
+    - name: code
+      split: right            # right: side by side | down: stacked
+      panes:
+        - files
+        - editor: src/main.rs
+          size: 60            # percent of the split; the rest share what is left
+        - split: down
+          panes:
+            - claude
+            - terminal: zsh
+              run: cargo watch -x test
+    - name: agents
+      panes: [claude, claude, copilot]
+```
+
+How it flows:
+
+1. On opening a folder the app reads its saved layout from the database. Only if there is
+   none does it look for a setup (`app/session.rs`: `.jinn.yaml`, else `config.yaml`).
+   `Setup: open` in the palette applies it on demand.
+2. `Setup::layout(root)` (pure, in `jinn-core`) turns it into a `LayoutSnapshot`: pane ids
+   from 1, nested splits as `Node::Split`s with ratios from `size`, editor paths under the
+   folder, shells, `run` commands, agents named `claude 1`, `claude 2`, …. Mistakes are
+   errors that name the tab and the problem.
+3. The app dispatches `Action::ApplyLayout`, the same path as a saved layout: the reducer
+   validates and installs the tabs and returns `SpawnPane` / `OpenInPane` effects; terminal
+   panes start their shell and type their `run` command, agent panes start their CLI.
+
+## 9. Persistence
+
+`jinn-store`: SQLite (`rusqlite`, bundled, WAL mode) at `<data dir>/jinn.db`, migrated by
+`PRAGMA user_version`. One record per folder: its `LayoutSnapshot` as JSON (tabs, splits,
+editors, terminal shells and commands, agents with their Claude conversation ids) and the
+branch. It is saved on the blocking pool when the snapshot changes (checked every 5 s) and
+synchronously on quit, and applied through the reducer when the folder opens. The old
+`agents`, `transcript` and `workflow_runs` tables, from features since removed, stay in the
+schema unused: migrations are never edited.
+
+## 10. Second brain
+
+- **Source of truth:** Markdown files with YAML front-matter.
+  - `repo` scope: `.jinn/brain/<type>/<slug>.md`, committed with the code.
+  - `global` scope: `~/.jinn/brain/` (`JINN_BRAIN_DIR` overrides).
+- **Front-matter:** `id`, `type`, `scope`, `tags`, `confidence`, `author`, `created`,
+  `updated`, `source`, `links`, `review_by`, `expires`.
+- **Derived index** (always rebuildable):
+  - tantivy for BM25
+  - `sqlite-vec` for embeddings (fastembed, local ONNX)
+  - a link table for backlinks and code anchors (`path#symbol`, `path:line@commit`)
+- **Retrieval** combines BM25, vector similarity, recency, graph proximity and a boost for
+  notes linked to open or changed files. The result is cut to a token budget to form a
+  *context pack*, and every pack records why each note was included.
+- **Writes from agents** (`brain_capture`) go to the project brain if the folder has one,
+  else the global brain (or where the agent asks). Secret scanning runs on every capture.
+
+As built:
+
+- A project brain exists only once created ("Brain: create a brain for this folder",
+  `store::create_project_brain`): `.jinn/brain/README.md`, a `jinn-brain` stdio server
+  merged into `.mcp.json` (invalid JSON is refused, not overwritten) and a marked "Project
+  brain" section appended once to `CLAUDE.md`. So Claude Code started in the folder, in
+  Jinn or not, has the tools and knows when to use them.
+- The old inbox (`<global>/inbox/<project>/`) is still read and shown in the brain pane for
+  proposals made before; nothing new goes there.
+- `Brain` is an immutable index of the project and global notes: a tantivy index in memory
+  (English stemming and stop words; title ×2, tags ×1.5), one unit vector per note,
+  backlinks. The app rebuilds it in the background when a note file changes (watcher) or
+  after its own writes.
+- Retrieval: candidates from BM25 (top 50, normalized), vector similarity (top 50 above
+  0.2) and file anchors; score = 0.5·BM25 + 0.35·cosine + anchor boost (0.3 changed, 0.15
+  open) + 0.15·score of a linked top-3 note; then +0.1·recency (120-day decay), ×confidence
+  (high 1.1, low 0.85), ×0.8 when due for review; expired and inbox notes are dropped; a
+  floor of 0.12. Every boost records a reason.
+- Vectors: `Embedder` trait. `HashEmbedder` (default) hashes stemmed words and word pairs
+  into 512 dimensions; `FastEmbedder` (feature `fastembed`) runs all-MiniLM-L6-v2 locally.
+  Vectors are compared brute force (no vector database).
+- `jinn mcp` is the same binary: newline-delimited JSON-RPC 2.0 on stdio (`initialize`,
+  `tools/list`, `tools/call`, `ping`), re-reading notes at most every 3 s.

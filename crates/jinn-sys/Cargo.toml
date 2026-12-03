@@ -1,0 +1,27 @@
+[package]
+name = "jinn-sys"
+description = "Jinn platform layer: OS paths, terminal setup/restore, capabilities, input translation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+jinn-core.workspace = true
+crossterm.workspace = true
+directories.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
+portable-pty.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+win32job.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

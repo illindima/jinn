@@ -1,0 +1,206 @@
+//! Popups over the panes: the one-line prompt and the command palette.
+
+use jinn_core::AppState;
+use jinn_core::app::palette::PaletteState;
+use ratatui::Frame;
+use ratatui::buffer::Buffer;
+use ratatui::layout::{Position, Rect};
+use ratatui::style::{Modifier, Style};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, Clear, Widget};
+
+use crate::theme::{Glyphs, Theme};
+
+/// The one-line question box (clone URL, branch name, folder). Returns the cursor cell.
+pub(super) fn render_prompt(
+    buf: &mut Buffer,
+    body: Rect,
+    prompt: &jinn_core::Prompt,
+    state: &AppState,
+    theme: &Theme,
+    glyphs: &Glyphs,
+) -> Option<Position> {
+    let width = body.width.saturating_sub(4).min(72);
+    if width < 20 || body.height < 4 {
+        return None;
+    }
+    let area = Rect::new(
+        body.x + (body.width - width) / 2,
+        body.y + (body.height / 4).min(3),
+        width,
+        4,
+    );
+    let popup = Style::new().bg(theme.popup_bg).fg(theme.fg);
+    Clear.render(area, buf);
+    buf.set_style(area, popup);
+    let block = Block::bordered()
+        .border_set(glyphs.border_focused)
+        .border_style(Style::new().fg(theme.border_focused).bg(theme.popup_bg))
+        .title(Line::styled(
+            format!(" {} ", prompt.kind.title()),
+            theme.heading(),
+        ))
+        .title_bottom(Line::styled(" enter ok · esc cancel ", theme.dimmed()).right_aligned());
+    let inner = block.inner(area);
+    block.render(area, buf);
+    // Scroll long text so the cursor stays visible.
+    let label = format!(" {} ", glyphs.prompt);
+    let label_w = label.chars().count();
+    let room = usize::from(inner.width).saturating_sub(label_w + 1).max(1);
+    let skip = prompt.cursor.saturating_sub(room);
+    let shown: String = prompt.text.chars().skip(skip).take(room + 1).collect();
+    Line::from(vec![
+        Span::styled(label, theme.key_hint()),
+        Span::styled(shown, theme.text().add_modifier(Modifier::BOLD)),
+    ])
+    .render(Rect::new(inner.x, inner.y, inner.width, 1), buf);
+    let shells;
+    let hint = match &prompt.kind {
+        jinn_core::PromptKind::CloneUrl => "https://… or git@host:owner/repo.git",
+        jinn_core::PromptKind::CloneDest { .. } => "The new folder; it must not exist yet",
+        jinn_core::PromptKind::NewBranch => "Created from the current commit, then switched to",
+        jinn_core::PromptKind::StashMessage => "Stashes all changes, including untracked files",
+        jinn_core::PromptKind::OpenFolder => "A folder path; ~ is your home folder",
+        jinn_core::PromptKind::AgentName => {
+            let custom: Vec<&str> = state
+                .config
+                .agents
+                .custom
+                .keys()
+                .map(String::as_str)
+                .collect();
+            shells = format!(
+                "claude, copilot{}",
+                custom.iter().map(|c| format!(", {c}")).collect::<String>()
+            );
+            shells.as_str()
+        }
+        jinn_core::PromptKind::TerminalShell => {
+            shells = if state.shells.is_empty() {
+                "A shell name or program path".to_string()
+            } else {
+                format!("Found: {} (or a program path)", state.shells.join(", "))
+            };
+            shells.as_str()
+        }
+    };
+    Line::styled(format!(" {hint}"), theme.dimmed())
+        .render(Rect::new(inner.x, inner.y + 1, inner.width, 1), buf);
+    let x = inner.x + (label_w + prompt.cursor - skip) as u16;
+    Some(Position::new(
+        x.min(inner.right().saturating_sub(1)),
+        inner.y,
+    ))
+}
+
+pub(super) fn render_palette(
+    frame: &mut Frame<'_>,
+    body: Rect,
+    palette: &PaletteState,
+    state: &AppState,
+    theme: &Theme,
+    glyphs: &Glyphs,
+) -> Option<(Rect, Rect, usize)> {
+    let width = body.width.saturating_sub(4).min(72);
+    let max_rows = body.height.saturating_sub(4).min(14);
+    if width < 20 || max_rows < 1 {
+        return None;
+    }
+    let rows = (palette.items.len() as u16).clamp(1, max_rows);
+    let height = rows + 3; // borders + input line
+    let area = Rect::new(
+        body.x + (body.width - width) / 2,
+        body.y + (body.height.saturating_sub(height) / 4).min(3),
+        width,
+        height,
+    );
+
+    let popup = Style::new().bg(theme.popup_bg).fg(theme.fg);
+    let buf = frame.buffer_mut();
+    Clear.render(area, buf);
+    buf.set_style(area, popup);
+    let block = Block::bordered()
+        .border_set(glyphs.border_focused)
+        .border_style(Style::new().fg(theme.border_focused).bg(theme.popup_bg))
+        .title(Line::styled(" Commands ", theme.heading()))
+        .title_bottom(
+            Line::styled(
+                format!(" {}/{} ", palette.items.len(), jinn_core::COMMANDS.len()),
+                theme.dimmed(),
+            )
+            .right_aligned(),
+        );
+    let inner = block.inner(area);
+    block.render(area, buf);
+
+    // Input line.
+    let prompt = format!(" {} ", glyphs.prompt);
+    let input = Line::from(vec![
+        Span::styled(prompt.clone(), theme.key_hint()),
+        Span::styled(
+            palette.query.clone(),
+            theme.text().add_modifier(Modifier::BOLD),
+        ),
+    ]);
+    let input_area = Rect::new(inner.x, inner.y, inner.width, 1);
+    input.render(input_area, buf);
+    let cursor_x =
+        inner.x + (Line::raw(prompt).width() + Line::raw(palette.query.as_str()).width()) as u16;
+    let list_area = Rect::new(
+        inner.x,
+        inner.y + 1,
+        inner.width,
+        inner.height.saturating_sub(1),
+    );
+
+    let mut first_row = 0;
+    if palette.items.is_empty() {
+        Line::styled("   No matching commands", theme.dimmed()).render(list_area, buf);
+    } else {
+        // Keep the selection visible.
+        let visible = usize::from(list_area.height);
+        let start = palette.selected.saturating_sub(visible.saturating_sub(1));
+        first_row = start;
+        for (row, (i, item)) in palette
+            .items
+            .iter()
+            .enumerate()
+            .skip(start)
+            .take(visible)
+            .enumerate()
+        {
+            let y = list_area.y + row as u16;
+            let row_area = Rect::new(list_area.x, y, list_area.width, 1);
+            let selected = i == palette.selected;
+            let base = if selected {
+                popup.bg(theme.selection_bg).add_modifier(Modifier::BOLD)
+            } else {
+                popup
+            };
+            buf.set_style(row_area, base);
+
+            let mut spans = vec![Span::styled(if selected { " ▸ " } else { "   " }, base)];
+            if !glyphs.unicode && selected {
+                spans[0] = Span::styled(" > ", base);
+            }
+            for (ci, ch) in item.command.title.chars().enumerate() {
+                let style = if item.indices.binary_search(&(ci as u32)).is_ok() {
+                    base.fg(theme.matched).add_modifier(Modifier::UNDERLINED)
+                } else {
+                    base
+                };
+                spans.push(Span::styled(ch.to_string(), style));
+            }
+            Line::from(spans).render(row_area, buf);
+
+            if let Some(keys) = state.keymap.bindings_for(item.command.id).first() {
+                let hint = format!("{keys} ");
+                Line::styled(hint, base.fg(theme.dim))
+                    .right_aligned()
+                    .render(row_area, buf);
+            }
+        }
+    }
+    frame.set_cursor_position((cursor_x.min(inner.right().saturating_sub(1)), inner.y));
+    Some((area, list_area, first_row))
+}

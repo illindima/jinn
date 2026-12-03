@@ -1,0 +1,336 @@
+# Jinn roadmap
+
+Each milestone ends with a runnable build on Windows, macOS and Linux, green CI on all three,
+a short summary, and a demo command. Performance budgets from `history/PROMPT.md` are checked at the
+milestone where the relevant feature lands, then rechecked in M8.
+
+## M0: Skeleton ✅
+- [x] Cargo workspace: `jinn-core`, `jinn-ui`, `jinn-sys`, `jinn`
+- [x] Async event loop with dirty-flag rendering, input coalescing, 60 fps cap, ~0% idle CPU
+- [x] Tiling layout: split right/down, close, directional and cyclic focus, resize, zoom, tabs
+- [x] Saved layouts (`Layout: Save` / `Layout: Load`, JSON in the data dir)
+- [x] Command registry + fuzzy command palette (`ctrl+p`, `F1`)
+- [x] Chord keymap (`ctrl+w …`), user-overridable from the config file
+- [x] Config loading with defaults and non-fatal warnings
+- [x] File logging via `tracing` (`JINN_LOG` filter), never to stdout
+- [x] Panic-safe terminal restore (panic hook + RAII guard)
+- [x] `jinn-sys`: per-OS dirs, capability detection, Windows key-release filtering
+- [x] Tests: reducer, layout geometry, keymap, palette, config; `insta` UI snapshots
+- [x] `criterion` render benchmark; `--startup-probe` time-to-first-frame measurement
+- [x] GitHub Actions workflow: fmt, clippy `-D warnings`, tests, PTY smoke test on windows/macos/ubuntu (written; first run needs a GitHub remote)
+- [x] `scripts/pty_smoke.py`: real binary in a PTY: keys, layout save, terminal restore, idle CPU
+
+**Demo:** `cargo run -p jinn`, then `ctrl+p`, `ctrl+w v`, `ctrl+w s`, `ctrl+w h/j/k/l`,
+`ctrl+w z`, `ctrl+w t`, `ctrl+q`.
+
+## M1: Files and editor ✅ (this milestone)
+- [x] `jinn-editor`: ropey documents, undo **tree** (branches kept; typing groups by word),
+  multi-cursor (`ctrl+d`, `alt+up/down`), regex/literal/whole-word search with smart case,
+  replace one/all with `$1` groups, go-to-line
+- [x] Line endings and encodings preserved byte-for-byte: LF/CRLF/mixed, UTF-8, UTF-8 BOM,
+  UTF-16 LE/BE (BOM or sniffed), Windows-1252 fallback; binary files refused
+- [x] tree-sitter highlighting for Rust, TypeScript/TSX, JavaScript/JSX, Python, Go, JSON,
+  TOML, YAML, Markdown. Incremental reparse on a background thread (coalesced jobs);
+  queries run only over the visible rows. Files over 16 MB open without highlighting;
+  files over 512 MB are refused
+- [x] File tree (`ctrl+e`), fuzzy go-to-file (`ctrl+o`, `nucleo` on background threads,
+  `path:line` jumps), project search (`ctrl+w /`, ripgrep's `grep-searcher`, parallel,
+  cancellable, streaming results, binary files skipped)
+- [x] `jinn-fs`: `notify` + 100 ms debouncer, `.gitignore`/`.ignore`/global excludes
+  (also outside git repos), dropped events or ignore-file edits ⇒ full rescan; open files
+  reload when changed on disk, or warn when they have unsaved edits
+- [x] Vim mode (`keymap.mode = "vim"`): normal/insert/visual/visual-line, counts,
+  `hjkl w b e 0 ^ $ gg G`, `d c y > <` with motions and doubled forms, `x D C p P J r`,
+  `u ctrl+r`, `/ ? n N`, `:w :q :wq :x :noh :<line>`
+- [x] Saving is atomic (temp file + rename, permissions kept, symlinks written through);
+  quitting with unsaved changes asks for a second `ctrl+q`
+- [x] Benchmarks (`cargo bench -p jinn-editor`, `-p jinn-ui`), Apple M-series, release:
+
+  | Benchmark | Result |
+  |---|---|
+  | open (decode + rope) a 50 MB file | 30 ms |
+  | type one char into a 50 MB document | 0.7 µs |
+  | incremental reparse, 10k-line Rust file (worker thread) | 2.1 ms |
+  | highlight one 60-line viewport | 0.11 ms |
+  | full 200×60 frame, highlighted editor | 0.26 ms |
+  | time to first frame (workspace indexing is async) | 1–2 ms |
+
+- [x] Shortcut redesign around meaning: modifier + first letter, `shift` widens scope,
+  `ctrl+w` = Window (arrows, `|`/`-` splits, `x` close, `z` zoom, number = pane);
+  `cmd` as the main modifier on macOS with the kitty keyboard protocol (`keymap.modifier`);
+  grouped help cheat sheet that follows the active modifier
+- [x] Focus shortcuts: `ctrl+w` + arrow or number, `alt+1..9` (numbers shown in pane titles),
+  `F6`/`shift+F6`; opening a folder (`jinn <dir>`) starts with the file tree focused
+- [x] Mouse: focus panes and tabs, drag pane borders to resize, wheel scrolls the pane under
+  the pointer; editor click/drag/double/triple click, `shift`/`alt`+click, gutter line
+  select, auto-scroll while dragging; clickable tree, search results, palette and finder
+- [x] PTY smoke test extended: go-to-file, highlighting on screen, edit + save with CRLF
+  intact, file tree, project search (gitignored files excluded), alt-key focus, and a real
+  SGR mouse click that opens a file from the tree
+
+Deferred (tracked for M8 unless a later milestone needs them sooner): vim text objects,
+registers, dot-repeat and macros; a diff view for "changed on disk" conflicts (comes with
+M2's diff engine); per-directory rescan on watcher overflow (a full rescan is used); soft wrap.
+
+**Demo:** `cargo run --release -p jinn -- .`, then `ctrl+o` and type part of a file
+name, edit, `ctrl+s`; `ctrl+e` for the tree; `ctrl+w /` to search; `ctrl+f` to find in the
+file.
+
+## M2: Git ✅
+- [x] `jinn-git`: status through gix (with a `git status --porcelain=v2` fallback), log with
+  a lane graph, blame, branches (switch, create, delete, check out remote branches),
+  stashes (push, pop, apply, drop) and a worktree list. Writes and network use the git CLI,
+  non-interactive (`GIT_TERMINAL_PROMPT=0`, SSH in batch mode) and with literal pathspecs
+- [x] `jinn-diff`: imara-diff hunks (histogram), intra-line word diff, a side-by-side row
+  model, unified-patch parsing for commits, conflict-marker parsing (diff3 too) and
+  resolution, and applying a selection of changed lines
+- [x] Source Control pane (`ctrl+g`): Conflicts / Staged / Changes / Untracked; stage,
+  unstage and discard by file or section; commit message box (`c`, `shift+c` amends);
+  fetch / pull / push with progress in the status bar; branches and stashes views
+- [x] Diff pane: unified and side-by-side (`v`), word highlights, hunk navigation (`n`),
+  stage / unstage / discard a hunk or the selected lines (`shift+arrows`), commit view
+- [x] Conflict view: per conflict keep ours / theirs / both / both reversed, then write; the
+  file is staged once every conflict is decided
+- [x] History pane (`ctrl+shift+g`): graph, refs, paged loading, `enter` shows the commit
+- [x] Editor: gutter marks against the index (added / modified / deleted, computed off the
+  UI thread on every edit) and a blame column (palette: "Git: blame")
+- [x] Clone (palette: "Git: clone repository…"): URL, then destination prefilled from the
+  URL, progress in the status bar, opens the clone; "Open folder…" (`ctrl+shift+o`);
+  recent folders on the welcome screen (`1`–`9`)
+- [x] Status bar: branch, ahead / behind, change and conflict counts, running operation
+- [x] Status refresh on file-system changes, on `.git` metadata changes (one signal per
+  batch), on terminal focus and after every operation; refreshes coalesce
+- [x] Go to line moved to `ctrl+l` (`ctrl+g` is Git)
+- [x] Closing views: `esc` in diff / commit / history / help / search, and a clickable `×`
+  in every pane's title bar; closing the last content pane leaves the welcome pane, and
+  focus returns to where you were
+- [x] Tests: jinn-diff unit tests, jinn-git integration tests against real repositories
+  (staging lines with CRLF, unborn branches, renames, conflicts), pane tests, an app test
+  that stages a hunk from the diff and commits from Source Control, a gutter-mark test, and
+  a PTY smoke scenario that commits through the UI
+- [x] Benchmarks (Apple M-series, release):
+
+  | Benchmark | Result |
+  |---|---|
+  | status, 100k files, clean (gix) | 108 ms |
+  | status, 100k files, clean (git CLI fallback) | 142 ms |
+  | diff of a 10k-line file (hunks) | 1.18 ms |
+  | gutter marks, 10k lines | 1.03 ms |
+  | apply a line selection, 10k lines | 0.17 ms |
+  | word diff of one line pair | 1.7 µs |
+
+Deferred: incremental status (each refresh is a full status, which the benchmark shows is
+fast enough at 100k files; per-path updates come with M8's performance pass); cancelling a
+running fetch / pull / push / clone from the UI (the plumbing exists); creating and removing
+worktrees (listed and openable now); merge, rebase and tag commands; a diff view for files
+changed on disk while edited (from M1).
+
+**Demo:** `cargo run --release -p jinn -- path/to/repo`, then `ctrl+g`; `enter` on a
+file shows its diff, `s` on a hunk stages it, `c` writes a message and `ctrl+s` commits;
+`ctrl+shift+g` for history.
+
+## M2.5: Search, navigation and languages ✅
+
+- [x] Find in Files popup (JetBrains style): live search, match case / whole word / regex
+  toggles, file mask (`*.rs, src/**, !*.lock`), In Project / This File scope, results with
+  highlighted matches and `file line` on the right, syntax-highlighted preview, mouse
+  support, `ctrl+enter` keeps results in the Find window
+- [x] Find usages (`alt+F7`): whole-word, case-sensitive search for the name under the
+  cursor; other uses of that name are highlighted in the editor
+- [x] Find bar: `n/m` counter, current match highlighted differently, match markers on the
+  right edge, clickable `↑ ↓ Aa W .* All ×`, `enter`/`shift+enter`/`F3`, `alt+enter` lists
+  every match of the file in the popup (searching the edited text, not the file on disk)
+- [x] `ctrl+w` chords work with `ctrl` held for the second key (`ctrl+w ctrl+left`)
+- [x] Highlighting for 37 languages; a test highlights a sample in each and checks that every
+  query compiles as a whole; invalid query parts are dropped one by one instead of falling
+  back to the base query
+
+- [x] Go to definition (`ctrl+b`, `F12`, `ctrl+click`) from tree-sitter definition queries
+  in 29 languages (the grammars' `tags.scm`, plus our own for Kotlin, Scala, Zig, Haskell,
+  Julia, Bash, PowerShell, SQL, Erlang, Nix and Makefiles): text search narrows the files,
+  only those are parsed; one result jumps, several open a chooser with a preview, on a
+  definition it shows usages; same-language results win
+- [x] Navigate back / forward (`ctrl+alt+left/right`) over jumps
+
+Deferred: semantic definitions and usages (language servers, with M8); replace in files;
+Dockerfile highlighting (its grammar crate still needs tree-sitter 0.20).
+
+## M3: Terminals ✅
+- [x] `jinn-term`: `portable-pty` (ConPTY on Windows) + `alacritty_terminal` 0.26. A reader
+  thread parses output 64 KiB at a time and sends one coalesced "dirty" message until the
+  pane has drawn; a separate thread waits for the exit (ConPTY keeps the reader open)
+- [x] Shell profiles: pwsh → powershell → cmd, Git Bash, WSL distros; `$SHELL` then
+  zsh/bash/fish/sh on Unix; `terminal.shell` in the config; `ctrl+shift+t` picks one
+- [x] Terminal pane (`ctrl+t`, below the main area): colors and attributes, cursor, title
+  (OSC 0/2), 10,000 lines of scrollback, wheel and `shift+pageup/down`, mouse reporting
+  (SGR / X10) for full-screen programs, bracketed paste, resize propagation
+- [x] Key routing: a focused terminal gets the keyboard except the `ctrl+w` prefix,
+  `ctrl+q`, `alt+1..9`, `ctrl+pageup/down`, `F6`, `cmd+…` and `ctrl+shift+…`; `ctrl+w .`
+  sends `ctrl+w`, `ctrl+w p` opens the palette
+- [x] Mouse selection copied on release, copy mode (`ctrl+w [`: vim motions, `v`/`V`, `y`,
+  `/` `?` `n` `N` search through the scrollback), OSC 52 clipboard
+- [x] Exit footer with restart (`enter`) / close (`esc`); terminals restored with a layout
+  start the default shell again
+- [x] Process-tree ownership: process group + `SIGHUP` on Unix, Job Object with
+  kill-on-close on Windows; closing the pane or quitting ends every child
+- [x] Budget: the VT parser takes 10 MB of colored output in ~70 ms (≈145 MiB/s,
+  `cargo bench -p jinn-term`), off the UI thread; the UI redraws at most at the frame cap
+
+Deferred: a ConPTY end-to-end harness on Windows CI (the unit tests and the PTY smoke test
+run on macOS and Linux); hyperlinks (OSC 8); sixel / kitty graphics.
+
+## M4: Agents ✅
+- [x] `jinn-agents`: `Agent` trait (send, events, permissions, interrupt, stop, session id)
+- [x] Claude Code headless: one `claude -p` process per conversation with stream-json in and
+  out, partial messages streamed, `--permission-prompt-tool stdio` approvals answered over
+  the control protocol, interrupt, `--model` / `--permission-mode` / `--resume`
+- [x] Claude Code and GitHub Copilot CLI interactive, in a terminal pane (PTY)
+- [x] Custom agents: any CLI reading the prompt on stdin (`[agents.custom.<name>]`)
+- [x] Agent pane: streamed conversation, tool-call timeline with results, files edited
+  (click to open), model / cost / tokens, status in the title and status bar
+- [x] Approve / deny surface (`y` / `n`), several requests queued
+- [x] Composer: multi-line, history, `@file` completion from the index, `/template`
+  expansion, attach the editor selection (with file and lines), the cursor position, or a
+  terminal selection; prompts go through stdin (no command-line limits)
+- [x] Binary resolution through `which` (honours `PATHEXT`, so npm `.cmd` shims work), and a
+  process tree per agent (Job Object / process group)
+- [x] Tests drive a fake `claude` script (unit, app and PTY smoke tests), never the real CLI
+
+Deferred: structured output for Copilot CLI (it has no stream-json mode; it runs in a
+terminal pane); attaching a diff hunk; transcripts and resume across restarts of Jinn
+(M5); brain notes in the context (M7).
+
+## M5: Sessions ✅
+- [x] `jinn-store`: SQLite (bundled, WAL), migrations by `user_version`, FTS5 transcripts
+  with prefix search, bm25 ranking and highlighted snippets
+- [x] Session = folder + branch + layout (tabs, splits, editors) + terminals (shell per pane)
+  + agents (name, Claude session id, transcript)
+- [x] Create/rename/fork/archive/delete/restore; switcher with filter and live agent status;
+  transcript search across sessions
+- [x] Latest session restored on start; saved when the layout changes (checked every 5 s),
+  before a switch and on quit; transcript lines appended as they happen
+- [x] Agents continue with `claude --resume`, forks with `--fork-session`; earlier
+  conversation shown in the pane
+- [x] Tests: store unit tests, sessions pane tests, an app test (save → new → switch back →
+  resume → fork → search) and a PTY smoke test (a terminal survives a restart)
+
+Deferred: worktree per session and workflow state (M6).
+
+## M6: Workflows ✅
+- [x] `jinn-workflow`: TOML step graphs with `agent`, `shell`, `review` and `git` steps;
+  `needs`, conditions (`if = "test.failed && !plan.skipped"`), fix-and-retry loops
+  (`on_fail` + `max_attempts`), `continue_on_error`, timeouts, templates; validation
+  (unknown steps, cycles, conditions on steps that may not have ended)
+- [x] A pure engine (`Run`: what can start, what a result does) and an executor (one thread
+  per step; shells and git in process trees; agents through `jinn-agents`, with tool
+  permissions answered in the dashboard)
+- [x] Fan-out: N agents in N git worktrees; compare their diffs, keep one (three-way
+  `git apply`) or none; worktrees removed afterwards
+- [x] Dashboard pane: workflows and earlier runs; steps by depth with status, attempts,
+  time and cost; logs; approve/reject, allow/deny, retry/skip/cancel
+- [x] Built-ins: plan→implement→test→review→commit; fan-out; fix-until-green
+- [x] Runs saved in the session database; running workflows are cancelled on quit
+- [x] Tests: engine unit tests, executor tests with real shells and git and fake agents,
+  a pane test, an app test, a PTY smoke test
+
+Deferred: a graphical DAG (steps are shown as an indented list); workflow state restored
+with a session; `brain_retrieve` / `brain_distill` steps (M7).
+
+## M7: Second brain ✅
+- **M7a** ✅ Note model (Markdown + YAML front-matter: type, tags, confidence, links,
+  review_by, expires), Markdown store (repo `.jinn/brain/`, global, a per-project inbox),
+  tantivy BM25 (English stemming, stop words), brain pane (search with reasons, preview,
+  new / approve / move / delete), notes reloaded when their files change
+- **M7b** ✅ Hybrid retrieval: BM25 + vector similarity + recency + links between notes +
+  a boost for notes about open or changed files; token-budgeted, fenced context packs put
+  in front of agent prompts (each note once per conversation) and workflow agents, with why
+  each note was included; "copy the notes relevant here" for terminal agents (Copilot).
+  Vectors: a hashing embedder by default, fastembed (all-MiniLM-L6-v2, local ONNX) behind
+  the `fastembed` feature
+- **M7c** ✅ MCP server (`jinn mcp`: `brain_search`, `brain_get`, `brain_context`,
+  `brain_capture`), given to Claude agents with `--mcp-config`; distillation of an agent
+  conversation into proposed notes; staleness (dates, missing files, files changed since a
+  commit) and duplicate detection; secret scanning and redaction on every capture;
+  `brain` and `distill` workflow steps; recall@5 eval
+- Budgets, measured (`cargo bench -p jinn-brain` on the development Mac): retrieval
+  3.7 ms at 10k notes (budget 50 ms p95); context pack 3.7 ms (budget 150 ms). recall@5 = 1.00 on the labelled set.
+
+Decided: the MCP server speaks newline-delimited JSON-RPC itself (four methods) instead of
+using `rmcp`: no async runtime in the server, nothing to keep in step with. Vectors are
+scanned brute force in memory (10k × 512 floats is 20 MB and ~2 ms); `sqlite-vec` is not
+needed at this size.
+
+## Rework (2026-12-03): real agent CLIs, two brains ✅
+Managing several Claude Code / Copilot CLI agents became the point; the custom chat pane,
+the sessions manager (M5 UI) and workflows (M6) were removed.
+- [x] Agent panes run the real CLIs in terminals (`ctrl+] a`), stacked beside the editor
+- [x] Live status from Claude Code hooks (`jinn hook`); terminal activity for others
+- [x] Alerts out of sight: status bar message, bell, OSC 9 desktop notification
+- [x] Agents overview pane (`ctrl+shift+a`): status, age, last action; go to, start, rename
+- [x] Each folder reopens as it was; agents continue with `claude --resume`
+- [x] Global brain in `~/.jinn/brain`; per-project brain created on request, which adds
+  the MCP server to `.mcp.json` and a section to `CLAUDE.md`
+- [x] Tests: hook mapping, hook writer, an app test with a fake `claude` (status, alert,
+  overview, attach, resume), project brain creation; PTY smoke through the real hook
+
+## Leader key (2026-12-03) ✅
+`ctrl+w` chords and ⇧⌥ keys were unreliable (iTerm2's Option key types characters; `ctrl+w`
+is delete-word in shells and Claude Code). One leader replaces them.
+- [x] `ctrl+]` then one plain key, from any pane; a box lists what can follow
+- [x] Read the same in kitty and legacy encodings (`ctrl+5` → `ctrl+]`); twice sends it
+- [x] Terminals get `ctrl+w` and `alt` keys back; alerts name the bound key
+- [x] Tests: keymap, routing from terminals, the app loop in both encodings, a PTY probe
+
+## UI: tall tabs, moving panes, key check (2026-12-03) ✅
+
+- Tabs are 3 rows: number, focused pane, a mark per agent; the active one opens onto the
+  panes. `ui.tabs: compact` and windows under 20 rows keep the one-line bar.
+- `ctrl+] H J K L` move the focused pane (swap with the neighbour, or take that edge of the
+  tab); `ctrl+] m` is a move mode (arrows until `esc`), with a MOVE badge and box.
+- Leader twins for the `ctrl+shift` keys (`T F O G`), which legacy terminals cannot send.
+- `scripts/keys_check.py` presses every default binding in the real binary, legacy and
+  kitty encodings, from a normal pane and from a terminal pane, and reads the commands
+  from the `jinn_keys` debug log. A unit test checks each command has a key any terminal
+  sends.
+
+## Jinn: the rename, an onion, YAML and setups (2026-12-03) ✅
+
+- Renamed Forge → Jinn everywhere: binary `jinn`, crates `jinn-*`, `JINN_*` variables,
+  `~/.jinn` for the global brain.
+- Crates arranged as an onion (domain → adapters → ui → binary), checked by
+  `crates/jinn/tests/layers.rs`. Adapters speak domain types: the file index, search hits,
+  git status and log, and notes moved into `jinn_core::model`.
+- `jinn-core` split into `model/`, `app/` (state, actions, the reducer by concern) and
+  `config/`; the binary's event loop split by concern; `jinn-ui`'s view split per area.
+  Unused dependencies and the dead sessions/transcripts/workflow-runs API removed.
+- `config.yaml` replaces `config.toml`; a `setup:` (there or in a folder's `.jinn.yaml`)
+  describes the tabs, splits, editors, terminals with commands and agents a folder opens
+  with. "Setup: open" applies it again.
+
+## Welcome dashboard (2026-12-03) ✅
+
+- The welcome screen is interactive: "Start" rows (new agent, overview, files, search,
+  terminal, source control, brain, setup, open/clone, palette) with their keys and live
+  details (agents at work, branch and changes, brain and setup), then recent folders.
+  Arrows / `j` `k` choose, `enter` or a click runs, `1`–`9` open a recent folder; the
+  selected row is explained at the bottom.
+- "First steps" ticks itself off: open a folder, start an agent, create a brain, write a
+  setup. "Setup: write a .jinn.yaml" writes a starter file and opens it.
+- README rewritten for newcomers: why, install, quick start, then the guide.
+
+## M8: Polish
+- LSP client (feature-flagged): diagnostics, go-to-definition, hover
+- Themes, full keymap customization UI
+- [x] Releases from a tag (`.github/workflows/release.yml`): static Linux (x86_64, arm64),
+  macOS (arm64, x86_64), Windows x64 archives with checksums; `install.sh` / `install.ps1`
+  one-liners (see `docs/RELEASING.md`)
+- Later: Homebrew tap, winget, Scoop, signed binaries
+- Performance pass against every budget on all three OSes
+
+## Open decisions
+1. ~~**VT engine**~~: decided in M3: `alacritty_terminal` (complete: vi mode, selection and
+   regex search come with it; fast enough, see the M3 budget).
+2. ~~**Vector index**~~: decided in M7: brute force in memory; the 10k-note benchmark is
+   well inside the budget. Revisit past ~100k notes.
+3. ~~**Workflow file format**~~: decided in M6: TOML (workflows were later removed; the
+   config is YAML since the Jinn rename).

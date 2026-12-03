@@ -1,0 +1,41 @@
+[package]
+name = "jinn"
+description = "Jinn: a cross-platform terminal workspace for AI-driven development"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "jinn"
+path = "src/main.rs"
+
+[dependencies]
+jinn-core.workspace = true
+jinn-ui.workspace = true
+jinn-sys.workspace = true
+jinn-editor.workspace = true
+jinn-fs.workspace = true
+jinn-git.workspace = true
+jinn-diff.workspace = true
+jinn-term.workspace = true
+jinn-store.workspace = true
+jinn-brain.workspace = true
+arboard.workspace = true
+dunce.workspace = true
+ropey.workspace = true
+ratatui.workspace = true
+crossterm.workspace = true
+tokio.workspace = true
+futures.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tracing-appender.workspace = true
+anyhow.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,415 @@
+# Jinn
+
+**A terminal cockpit for coding agents.** Run many Claude Code and Copilot CLI sessions side
+by side, see at a glance which one is working, which is done and which needs you, and review
+what they changed: with an editor, git and shells in the same window. Fast, keyboard-first,
+written in Rust, for Windows, macOS and Linux.
+
+```
+╭─ 1 main.rs ─────────┬─ 2 ● claude 1 ──╮
+│ fn main() {         │ Edit db.rs      │
+│     serve(8080);    │ Bash cargo test │
+│ }                   ├─ 3 ⚑ claude 2 ──┤
+├─ 4 zsh ─────────────┤ needs you: Bash │
+│ ❯ cargo run         ├─ 5 ✓ copilot ───┤
+│ listening on :8080  │ done · 2m       │
+╰─────────────────────┴─────────────────╯
+```
+
+## Why
+
+Agents write code fast; the work moves to **supervising** them: noticing when one is
+stuck on a permission prompt, reading its diff, keeping the next one from repeating a
+mistake. Jinn is built for that, not for writing code by vibes:
+
+- **The real CLIs, many at once.** Agents are Claude Code / Copilot CLI themselves in
+  panes, with their full interface. Nothing is reimplemented or proxied.
+- **Live status and alerts.** Every agent shows ◌ starting, ● working (and on what),
+  ⚑ needs you, ✓ done, on its pane and its tab; one out of sight that needs you rings the
+  bell and sends a desktop notification.
+- **Review in place.** Diffs side by side, staging by hunk or line, history with its graph,
+  blame, conflicts resolved with a key: the git you need to check an agent's work.
+- **A second brain.** Markdown notes (decisions, conventions, gotchas) that Claude Code
+  searches before a task and adds to after it, per project and global, over MCP.
+- **Folders come back.** Tabs, splits, terminals and agents (with their conversations)
+  reopen as you left them, or as a folder's `.jinn.yaml` describes.
+- **Light.** One binary, ~0% CPU when idle, a full 200×60 frame drawn in about 0.3 ms.
+
+## Install
+
+**macOS and Linux:**
+
+```sh
+curl -fsSL https://github.com/illindima/jinn/releases/latest/download/install.sh | sh
+```
+
+**Windows** (PowerShell):
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/illindima/jinn/releases/latest/download/install.ps1 | iex"
+```
+
+The script picks the build for your system (macOS Apple silicon or Intel; Linux x86_64 or
+arm64, static, so any distribution; Windows x64), checks its SHA-256 and puts `jinn` in
+`~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\jinn`, added to your `PATH`). Run it
+again to update. `JINN_VERSION=v0.1.0` installs a given release, `JINN_INSTALL_DIR` puts it
+elsewhere. Prefer to download by hand? Every archive and its checksum are on the
+[releases page](https://github.com/illindima/jinn/releases).
+
+**From source** (Rust 1.85+):
+
+```sh
+cargo install --git https://github.com/illindima/jinn jinn --locked
+```
+
+**Then:** Jinn needs `git` on `PATH`. For agents, install
+[Claude Code](https://claude.com/claude-code) (`claude`) and/or GitHub Copilot CLI
+(`npm install -g @github/copilot`). It is best in a terminal with the kitty keyboard
+protocol: kitty, Ghostty, WezTerm, Alacritty, iTerm2 (turn on "Report keys using CSI u"),
+Windows Terminal. Others work, with a few `ctrl+shift` keys replaced by leader twins (see
+[Keyboard support](#shortcuts)).
+
+**Uninstall:** delete the `jinn` binary; settings are in the folders `jinn --print-paths`
+lists, and the global brain in `~/.jinn`.
+
+## Quick start
+
+```sh
+jinn ~/code/my-project    # opens the folder with its file tree
+jinn                      # the current folder, on the welcome screen
+```
+
+The welcome screen is a dashboard: pick a row with the arrows (or click it) and press
+`enter`. It shows the folder's branch and changes, its agents, and ticks off the first
+steps. The first five minutes:
+
+1. **`ctrl+] a`** starts Claude Code beside your code. Press `ctrl+]` and let go: a box
+   lists every key that can follow, so there is nothing to memorize.
+2. Start another one (`ctrl+] a` again), give each a task, and switch with `ctrl+] 1`…`9`.
+   Their status shows on the tabs and pane titles; `ctrl+shift+a` lists them all.
+3. **`ctrl+g`** opens source control: `enter` on a file shows what the agent changed,
+   `s` stages, `c` writes the commit message (`ctrl+s` commits).
+4. **"Create a brain"** on the welcome screen (or in the palette, `ctrl+p`) gives this
+   folder notes your agents use.
+5. **"Write a setup"** saves the tabs this folder should open with in `.jinn.yaml`.
+
+`ctrl+p` finds any command by name, `F1` lists every key, `ctrl+q` quits.
+
+## Guide
+
+### Shortcuts
+
+A few rules, so keys can be guessed instead of memorized:
+
+- **Main modifier + the action's first letter**: **P**alette, **O**pen file, **E**xplorer,
+  **F**ind, **S**ave, **G**it, go to **L**ine, **Q**uit. On macOS the main modifier is `cmd` when the terminal can
+  report it (below), otherwise `ctrl`. `ctrl` always works.
+- **`shift` widens the scope**: `ctrl+f` finds in the file, `ctrl+shift+f` in the project
+  (pressing `ctrl+f` again in the find bar does the same), `ctrl+o` opens a file and
+  `ctrl+shift+o` a folder, `ctrl+g` shows source control and `ctrl+shift+g` the whole
+  history.
+- **The leader `ctrl+]`** does everything about panes and agents: press it, let go, then
+  one plain key. A box lists the keys as soon as you press it, so nothing needs
+  remembering. It works the same in every pane (terminals and agents included) and in
+  every terminal app and keyboard mode: it is a single control byte, and macOS, shells and
+  Claude Code leave it alone. Press it twice to send `ctrl+]` to the program in the pane.
+- **Anything without a key is in the palette.**
+
+| Keys | Action |
+|---|---|
+| `ctrl+p` | Palette: every command, searchable |
+| `ctrl+o` | Open a file by name (`name:42` jumps to line 42) |
+| `ctrl+e` | Explorer (file tree): open, focus, close |
+| `ctrl+f` / `ctrl+shift+f` | Find in the file / in the project (Find in Files) |
+| `alt+F7` / `shift+F12` | Find usages of the name under the cursor |
+| `ctrl+b` / `F12` / `ctrl+click` | Go to definition (on the definition: its usages) |
+| `ctrl+alt+left` / `ctrl+alt+right` | Navigate back / forward |
+| `ctrl+s` / `ctrl+r` / `ctrl+l` | Save / replace / go to line |
+| `ctrl+g` / `ctrl+shift+g` | Source control / history |
+| `ctrl+shift+o` | Open another folder |
+| `ctrl+z` / `ctrl+shift+z` | Undo / redo |
+| `ctrl+d`, `alt+up/down` | Multi-cursor: next match, cursor above/below |
+| `ctrl+]` `1`…`9` | Go to pane N (the numbers are in the pane titles) |
+| `ctrl+]` arrow | Move to the pane that way (`h j k l` too) |
+| `ctrl+]` `shift+arrow` | Split the pane towards the arrow (`\|` right, `-` down too) |
+| `ctrl+]` `H` `J` `K` `L` | Move the pane left / down / up / right: it swaps with the pane there, or takes that whole edge |
+| `ctrl+]` `m` | Move mode: arrows (or `h j k l`) keep moving the pane, `esc` ends |
+| `ctrl+]` `x` / `shift+x` / `z` | Close the pane / the tab / zoom (again to restore) |
+| `ctrl+]` `a` / `c` / `o` / `s` | New Claude Code / Copilot CLI / agents overview / send the selection |
+| `ctrl+]` `t` `g` `e` `b` `f` `p` `?` | Terminal, git, files, brain, open file, palette, all shortcuts |
+| `ctrl+]` `n` / `tab` / `shift+tab` | New tab / next / previous tab (`ctrl+pageup/pagedown` too) |
+| `ctrl+]` `<` `>` `+` `_` | Resize: narrower, wider, taller, shorter |
+| `F6` / `shift+F6` | Next / previous pane |
+| `F1` | All shortcuts |
+| `ctrl+q` | Quit |
+
+**`cmd` on macOS.** In terminals with the kitty keyboard protocol (kitty, Ghostty, WezTerm,
+Alacritty; iTerm2 with "Report keys using CSI u") Jinn uses `cmd`: `cmd+p`, `cmd+o`,
+`cmd+s`, `cmd+shift+f`… plus `cmd+left/right` for line start/end, `cmd+up/down` for the file
+start/end, `option+left/right` by word and `cmd+backspace` to delete to the line start.
+`ctrl+]` and `ctrl+q` stay `ctrl`, because the terminal itself owns `cmd+]` (iTerm2's
+panes), `cmd+q`, `cmd+t` and `cmd+n`. Choose explicitly with `keymap.modifier = "cmd" | "ctrl" | "auto"`.
+
+Set `keymap.mode: vim` in `config.yaml` for vim keys in the editor. The help pane (`F1`)
+lists every key for the modifier in use.
+
+Mouse: click a pane or tab to focus it, drag a pane border to resize, and the wheel scrolls
+whatever is under the pointer. In the editor, click places the cursor, drag selects,
+double/triple click selects a word/line, `shift+click` extends, `alt+click` adds a cursor and
+clicking a line number selects the line. One click opens a file in the tree or a search
+result; the palette and go-to-file lists are clickable too.
+
+**Keyboard support.** At start Jinn asks the terminal for the kitty keyboard protocol
+(iTerm2 3.5+, kitty, Ghostty, WezTerm, Alacritty, foot, recent Konsole answer yes). With it
+every key is reported exactly: `ctrl+shift+b` is not `ctrl+b`, and Option/Alt is a
+modifier. Without it the home page shows a warning: `ctrl+shift+<letter>` then acts as
+`ctrl+<letter>`, so each of those has a leader twin (`ctrl+] T`, `F`, `O`, `G`). The leader
+`ctrl+]` and `F6` work either way. `JINN_KITTY_KEYBOARD=1/0`
+skips the question.
+
+**Tabs** are three rows tall: each shows its number, the focused pane and a mark for every
+agent in it (`●` working, `⚑` needs you, `✓` done), so a tab that needs you shows before you
+switch to it. `ui.tabs: compact` (or a window under 20 rows) gives the one-line bar.
+
+`Layout: save` and `Layout: load` are in the palette.
+
+### Search
+
+- **Find in the file** (`ctrl+f`): the find bar shows which match you are on (`3/12`),
+  highlights every match with the current one stronger, and marks them on the right edge
+  like a scrollbar. `enter` / `shift+enter` (or `↑` `↓`, `F3`) go to the next / previous
+  match. `alt+c` match case, `alt+w` whole word and `alt+r` regex are also buttons on the
+  bar, next to `All` (`alt+enter`: every match in the file as a list with a preview) and
+  `×`.
+- **Find in Files** (`ctrl+shift+f`, or `ctrl+f` again in the find bar): a popup that
+  searches while you type, starting with the selection or the word under the cursor.
+  Toggles for match case, whole word and regex; a **file mask** (`tab`: `*.rs, src/**,
+  !*.lock`); scope **In Project** or **This File** (`alt+p` / `alt+f`, or click). Results
+  show the line with the matches highlighted and the file and line on the right; below them
+  a syntax-highlighted preview of the selected match. `enter` opens it, `ctrl+enter` keeps
+  the results in the Find window (`search.window` in the palette).
+- **Usages** (`alt+F7`, "Find usages" in the palette): every whole-word, case-sensitive
+  use of the name under the cursor, in the same popup. In the editor, other uses of the
+  name under the cursor are always lightly highlighted.
+
+### Code navigation
+
+- **Go to definition** (`ctrl+b`, `F12`, or `ctrl+click` a name): jumps to where the class,
+  function, method, type or constant is defined, with the cursor on its name. When several
+  places define it, a list with a preview lets you choose (this file first). Definitions in
+  the same language as the file you are in win over same-named ones in other languages.
+  Pressed on a definition, it shows the **usages** instead, as JetBrains IDEs do. If no
+  definition is found, it shows the uses of the name.
+- **Back / forward** (`ctrl+alt+left` / `ctrl+alt+right`; `cmd+alt+left/right` with the
+  kitty keyboard protocol): returns to where you jumped from, after go to definition, a
+  usage, or a Find in Files result.
+- How it works: without a language server, definitions come from tree-sitter. A whole-word
+  search finds the files that mention the name, and only those are parsed. It works in
+  every language below except JSON, TOML, YAML, Markdown, HTML, CSS, XML and HCL, and needs
+  no setup. It matches by name, so two unrelated `run` methods both show up; exact,
+  type-aware results will come with language servers (M8).
+
+### Terminals
+
+- **Open one** with `ctrl+t`: a shell below the editor, in the workspace folder.
+  `ctrl+shift+t` asks which shell (the prompt lists the ones found: `$SHELL`, zsh, bash,
+  fish on Unix; PowerShell 7, Windows PowerShell, cmd, Git Bash and every WSL distribution
+  on Windows). Set the default with `terminal.shell: ...` in the config.
+- **The shell gets the keyboard.** `ctrl+e`, `ctrl+r`, `ctrl+p` and the rest go to the
+  program, `ctrl+w` (delete a word) and `alt` keys included. What stays with Jinn: the
+  leader `ctrl+]` (twice sends a real `ctrl+]`), `ctrl+q`, `ctrl+pageup/pagedown`, `F6`,
+  and anything with `cmd` or `ctrl+shift`.
+- **Scrollback** (10,000 lines): the mouse wheel or `shift+pageup/pagedown`; typing returns
+  to the bottom. Full-screen programs (vim, less, htop) get the mouse and keys as in any
+  terminal; hold `shift` to select over them.
+- **Select and copy:** drag (double click: word, triple: line); the text is copied on
+  release (`copy_on_select = false` turns that off). Programs can copy too (OSC 52).
+- **Copy mode** (`ctrl+] [`): move with vim keys through the whole scrollback, `v` / `V`
+  select, `y` copies, `/` and `?` search backwards / forwards, `n` / `N` repeat, `q` leaves.
+- When the program ends, the pane says so: `enter` starts it again, `esc` closes the pane.
+  Closing a terminal pane or quitting Jinn ends the whole process tree (child processes
+  included).
+
+### Agents
+
+Run as many coding agents as you like, each in its own pane with its full interface, and
+see at a glance which one is working, which is done and which is waiting for you.
+
+- `ctrl+] a` starts **Claude Code** in a new pane ("Agent: GitHub Copilot CLI" and
+  "Agent: new agent…" in the palette for the others). The first agent opens beside the
+  editor, the next ones stack under it. They are named `claude 1`, `claude 2`…;
+  `ctrl+] N` jumps to pane N.
+- **Live status** in each agent's title: ◌ starting, ○ ready, ● working (with what it is
+  doing: `Edit src/db.rs`, `Bash cargo test`), ⚑ needs you (a permission request or a
+  question), ✓ done, ✕ exited. The status bar counts them (`● 2  ⚑ 1  ✓ 1`).
+- **Alerts:** when an agent you are not looking at finishes or needs you, the status bar
+  says which (`claude 2 needs you: permission for Bash (ctrl+] 3)`) and Jinn rings the outer
+  terminal's bell and sends a desktop notification (OSC 9: iTerm2, kitty, WezTerm,
+  Ghostty, Windows Terminal). `agents.notify: false` keeps it to the status bar.
+- **Overview** (`ctrl+shift+a`): every agent with its status, how long ago it changed
+  and what it last did. `enter` (or a double click) goes there, `n` starts Claude Code,
+  `c` Copilot, `r` renames.
+- **Send code** ("Agent: send the selection"): the selection or the file and line goes
+  into the agent's prompt as `@src/main.rs#L12-20`, ready for your question.
+- **They come back:** reopening the folder restarts its agents, and Claude Code continues
+  each conversation (`claude --resume`). When an agent's program ends, `enter` starts it
+  again.
+- How the status works: Jinn starts `claude` with hook settings (`--settings`) whose
+  hooks run `jinn hook`, which reports each event to Jinn. Your own Claude Code settings
+  and hooks still apply. Copilot and custom agents get their status from terminal
+  activity: output means working, quiet after work means done, a bell means it wants you.
+- Settings under `agents:`: `claude` / `copilot` (program paths), `model`,
+  `permission_mode`, `notify`, and `custom.<name>` (`command`, `args`) for any other
+  interactive CLI.
+
+### Reopening a folder
+
+What is open in a folder (tabs, splits, editors, terminals with their shells, agents with
+their conversations) is saved every few seconds and on quit, in `jinn.db` in the data
+folder, and comes back when you open the folder again. There is nothing to manage.
+
+### Second brain
+
+What you and your agents learned, kept as Markdown notes that Claude Code can search and
+add to.
+
+- **Two places.** The **global brain** in `~/.jinn/brain/` holds what applies everywhere
+  (`JINN_BRAIN_DIR` moves it). A **project brain** in `<folder>/.jinn/brain/` holds what
+  belongs to one project and is committed with the code. A folder has one only once you
+  create it: "Brain: create a brain for this folder" in the palette.
+- **Creating a project brain tells Claude Code about it:** it adds a `jinn-brain` server
+  to the folder's `.mcp.json` (`jinn mcp --workspace .`) and a short "Project brain"
+  section to `CLAUDE.md`, so any Claude Code started there, inside Jinn or not, can use it.
+  Existing files are merged, never replaced.
+- **Claude Code uses it.** Agents started in Jinn get the brain's MCP tools
+  (`brain_search`, `brain_read`, `brain_context`, `brain_capture`) and a line of
+  instructions: look up relevant notes before a task, save what is worth keeping.
+  Captures go to the project brain (or the global one, if the folder has none, or when
+  asked to); credentials are removed.
+- Notes are Markdown files with a small front-matter (`type`: decision, convention,
+  gotcha, howto, fact; `tags`, `confidence`, `links` to files or `note:<id>`,
+  `review_by`, `expires`), in a folder per type.
+- `ctrl+shift+b` opens the brain: type to search (relevance mixes words (BM25),
+  similarity, recency, links between notes and the files you have open or changed, and
+  shows why each note matched), `enter` opens the note, `ctrl+n` makes one (`gotcha: CI
+  cache after a toolchain bump`). "Brain: new note from the selection" starts a note about
+  the selected code, linked to it.
+- Notes that may be out of date are marked ⚠: past `review_by` or `expires`, linking to a
+  file that is gone, or to a file changed since the commit a link names
+  (`src/db.rs:40@3f2a1c9`).
+- **Any MCP client** can use it: `jinn mcp --workspace <folder>`. For agents without MCP,
+  "Brain: copy the notes relevant here" puts them on the clipboard.
+- Similarity uses a fast hashing embedder; build with `--features jinn-brain/fastembed`
+  for a local sentence-embedding model (downloaded on first use).
+
+### Languages
+
+Syntax highlighting (tree-sitter, parsed off the UI thread) for Rust, C, C++, C#, Go,
+Java, Kotlin, Swift, Scala, Dart, Zig, JavaScript, TypeScript, TSX, Python, Ruby, PHP,
+Lua, Elixir, Erlang, Haskell, Julia, R, Bash/zsh, PowerShell, SQL, HTML, CSS, XML, JSON,
+TOML, YAML, Markdown, Nix, HCL/Terraform, Protocol Buffers and Makefiles. Files are
+recognized by extension and by name (`Makefile`, `Gemfile`, `.bashrc`, `PKGBUILD`…).
+
+### Git
+
+Jinn uses the `git` command for everything that writes or talks to a remote, so it needs
+git on `PATH`; your credential helper and SSH agent work as usual.
+
+- **Source Control** (`ctrl+g`): changes grouped as Conflicts, Staged, Changes and
+  Untracked. `s` stages (on a section title: the whole section), `u` unstages, `space`
+  toggles, `d` discards (press twice), `a` stages everything, `enter` shows the diff, `o`
+  opens the file. `c` opens the commit message box (`ctrl+s` commits, `esc` leaves it),
+  `shift+c` amends. `f` fetch, `p` pull, `shift+p` push, `l` history, `tab` switches to
+  branches (`enter` switches, `n` new, `d` delete) and stashes (`enter` pops, `a` applies,
+  `d` drops, `n` stashes).
+- **Diff**: `n` / `shift+n` next / previous hunk, `v` side by side, `shift+arrows` select
+  lines. `s` / `u` / `d` stage, unstage or discard the selection, or the hunk under the
+  cursor. `enter` opens the file at that line.
+- **Conflicts** (`enter` on a conflicted file): for each conflict `o` ours, `t` theirs, `b`
+  both, `shift+b` both with theirs first; `w` writes the file and stages it once every
+  conflict is decided.
+- **History** (`ctrl+shift+g`): `enter` shows a commit, `a` all branches, `y` copies the
+  hash.
+- **Editor**: changed lines are marked in the gutter; "Git: blame" in the palette
+  shows who last changed each line.
+- **Closing views**: `esc` closes the diff, commit, history, help and search views (in
+  Source Control it first leaves the message box). Every pane also has a `×` in its title
+  bar.
+- **Clone** and **Open folder** are in the palette; recent folders are on the welcome
+  screen (`1`–`9`).
+
+## Configuration and setup
+
+Everything is in `config.yaml` (`jinn --print-paths` shows where; `%APPDATA%\jinn` on
+Windows, `~/.config/jinn` elsewhere): `ui`, `keymap`, `terminal`, `agents`, `brain` and
+`setup`. Every key is optional; unknown keys are reported in the status bar, not fatal.
+
+```sh
+jinn --print-default-config > ~/.config/jinn/config.yaml   # the commented defaults, then edit
+jinn --print-paths
+jinn --startup-probe     # prints time to first frame
+JINN_LOG=debug jinn     # logs go to a file, never to the terminal
+```
+
+### Setup
+
+Describe what a folder opens with the first time, in `.jinn.yaml` in the folder (commit it
+for your team) or under `setup:` in `config.yaml` for every folder:
+
+```yaml
+setup:
+  tabs:
+    - name: code
+      split: right            # right: side by side | down: stacked
+      panes:
+        - files
+        - editor: src/main.rs
+          size: 60            # percent of the split
+        - split: down
+          panes:
+            - claude
+            - terminal: zsh
+              run: cargo watch -x test
+    - name: agents
+      panes: [claude, claude, copilot]
+```
+
+Views: `files`, `git`, `history`, `search`, `agents`, `brain`, `welcome`, `help`,
+`terminal`, `claude`, `copilot`; with options `editor: <file>`, `terminal: <shell>` (and
+`run:`), `agent: <custom agent>`, `view: <name>` (to give it a `size`). Once the folder has
+a saved layout, that wins; "Setup: open" in the palette applies the setup again.
+
+## Platforms
+
+Windows 10+ (Windows Terminal or conhost; PowerShell, cmd, Git Bash and WSL shells),
+macOS and Linux. Platform details and known gaps: [docs/PLATFORM_NOTES.md](docs/PLATFORM_NOTES.md).
+
+## Documentation
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the layers, every crate and module, how
+  data flows, the threading model, the config and setup.
+- [docs/ROADMAP.md](docs/ROADMAP.md): what is done, and what is next.
+- [docs/PLATFORM_NOTES.md](docs/PLATFORM_NOTES.md): Windows, macOS and Linux specifics.
+- [docs/RELEASING.md](docs/RELEASING.md): how a release is built and published.
+- [docs/history/PROMPT.md](docs/history/PROMPT.md): the original product spec.
+
+## Development
+
+The code is an onion: `jinn-core`, `jinn-editor` and `jinn-diff` are the domain (no I/O),
+the adapters (`jinn-sys`, `jinn-fs`, `jinn-git`, `jinn-term`, `jinn-store`, `jinn-brain`)
+talk to the world in domain types, `jinn-ui` draws, and `jinn` wires it all together.
+`crates/jinn/tests/layers.rs` keeps it that way. Details in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+```sh
+cargo test --workspace                              # unit, reducer, snapshot and loop tests
+cargo clippy --workspace --all-targets -- -D warnings
+cargo bench -p jinn-ui -p jinn-editor             # render and editor benchmarks
+cargo build --release && python3 -I scripts/pty_smoke.py target/release/jinn
+python3 -I scripts/keys_check.py target/release/jinn  # presses every default key, both encodings
+cargo insta review                                  # after intentional UI changes
+```
+
+## License
+
+MIT or Apache-2.0, at your option (as declared in `Cargo.toml`).

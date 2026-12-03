@@ -1,0 +1,27 @@
+[package]
+name = "jinn-ui"
+description = "Jinn UI: ratatui rendering, panes, theme"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+jinn-core.workspace = true
+jinn-editor.workspace = true
+jinn-diff.workspace = true
+jinn-term.workspace = true
+ratatui.workspace = true
+nucleo.workspace = true
+unicode-width.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "render"
+harness = false
+
+[lints]
+workspace = true

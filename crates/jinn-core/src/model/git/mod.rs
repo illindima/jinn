@@ -1,0 +1,43 @@
+//! Git as the domain sees it: status, commits, branches, diffs and the status bar summary.
+//! Reading and changing a repository is the job of `jinn-git`; these are its answers.
+
+/// What a diff pane shows. Paths are repo-relative and `/`-separated.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DiffTarget {
+    /// One file's unstaged (index → work tree) or staged (`HEAD` → index) changes.
+    File { path: String, staged: bool },
+    /// Everything a commit changed.
+    Commit(String),
+    /// The merge conflicts in a file, to resolve hunk by hunk.
+    Conflicts(String),
+}
+
+/// Branch and change counts for the status bar.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct GitSummary {
+    pub branch: String,
+    pub ahead: u32,
+    pub behind: u32,
+    /// Changed paths (staged, unstaged, untracked) and conflicts.
+    pub changes: usize,
+    pub conflicts: usize,
+    /// "merging", "rebasing", … when an operation is in progress.
+    pub operation: Option<String>,
+    /// A fetch/pull/push/clone running: its latest progress line.
+    pub busy: Option<String>,
+}
+
+mod diff;
+mod log;
+mod refs;
+mod status;
+
+pub use diff::{CommitInfo, FileDiffView, PickedLine, Side};
+pub use log::{Commit, GraphBuilder};
+pub use refs::{BlameLine, Branch, Stash, Worktree};
+pub use status::{Change, Entry, Head, Operation, Status};
+
+/// Short form of an object id.
+pub fn short(oid: &str) -> &str {
+    oid.get(..7).unwrap_or(oid)
+}
