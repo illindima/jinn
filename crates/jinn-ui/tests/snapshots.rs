@@ -76,8 +76,38 @@ impl Harness {
             render(f, &self.state, &mut self.panes, &self.theme, &self.glyphs);
         })
         .unwrap();
-        term.backend().to_string()
+        without_version(&term.backend().to_string())
     }
+}
+
+/// The screen with Jinn's version shown as `v0.0.0` (same width, the padding after it
+/// adjusted), so a version bump does not change every snapshot.
+fn without_version(screen: &str) -> String {
+    let shown = format!("v{}", env!("CARGO_PKG_VERSION"));
+    let fixed = "v0.0.0";
+    let mut out = String::new();
+    for line in screen.split_inclusive('\n') {
+        let Some(at) = line.find(&shown) else {
+            out.push_str(line);
+            continue;
+        };
+        let (before, rest) = line.split_at(at);
+        let mut after = rest[shown.len()..].to_string();
+        let (have, want) = (shown.chars().count(), fixed.chars().count());
+        if have > want {
+            after.insert_str(0, &" ".repeat(have - want));
+        } else {
+            for _ in 0..want - have {
+                if after.starts_with(' ') {
+                    after.remove(0);
+                }
+            }
+        }
+        out.push_str(before);
+        out.push_str(fixed);
+        out.push_str(&after);
+    }
+    out
 }
 
 const FILES: &[(&str, &str)] = &[
