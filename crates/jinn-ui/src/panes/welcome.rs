@@ -182,6 +182,18 @@ fn start(state: &AppState) -> Vec<Entry> {
     let (working, waiting, done) = agent::summary(state.agents.values());
     let mut out = Vec::new();
 
+    if let Some(version) = &state.new_release {
+        out.push(
+            Entry::command(
+                state,
+                "jinn.update",
+                "Update Jinn",
+                "Runs `jinn update` in a terminal; restart Jinn afterwards.",
+            )
+            .detail(format!("{version} is out"), Tone::Good),
+        );
+    }
+
     let agents = state.agents.len();
     out.push(
         Entry::command(
@@ -937,5 +949,15 @@ mod tests {
             p.handle_key(key(KeyCode::Char('9'))),
             PaneOutcome::Ignored
         ));
+    }
+    #[test]
+    fn a_new_release_leads_the_list() {
+        let mut state = AppState::new(Config::default(), Keymap::defaults());
+        assert!(!start(&state).iter().any(|e| e.label == "Update Jinn"));
+        state.new_release = Some("9.9.9".into());
+        let first = start(&state).into_iter().next().unwrap();
+        assert_eq!(first.label, "Update Jinn");
+        assert!(first.detail.contains("9.9.9"));
+        assert!(matches!(first.action, Action::UpdateJinn));
     }
 }

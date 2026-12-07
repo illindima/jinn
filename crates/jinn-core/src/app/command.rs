@@ -69,6 +69,7 @@ commands! {
 
     "setup.open", "Setup: open this folder's tabs (replaces the current ones)" => Action::OpenSetup;
     "setup.create", "Setup: write a .jinn.yaml for this folder" => Action::CreateSetup;
+    "jinn.update", "Jinn: update to the newest release" => Action::UpdateJinn;
     "tab.new", "Tab: new" => Action::NewTab;
     "tab.close", "Tab: close" => Action::CloseTab;
     "tab.next", "Tab: next" => Action::NextTab;

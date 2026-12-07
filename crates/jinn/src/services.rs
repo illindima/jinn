@@ -91,6 +91,8 @@ pub enum AppMsg {
     Git(crate::app::git::GitReply),
     /// Recently opened workspaces were read from disk.
     Recent(Vec<PathBuf>),
+    /// A newer Jinn release is out.
+    NewRelease(String),
 }
 
 /// Open documents, shared by editor panes. A document stays open while a pane shows it

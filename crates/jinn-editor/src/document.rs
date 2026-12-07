@@ -130,10 +130,16 @@ impl Document {
 
     /// Installs a tree from the worker if it matches the current text. Stale trees are
     /// dropped: a newer job is already queued.
-    pub fn install_tree(&mut self, version: u64, tree: tree_sitter::Tree) -> bool {
+    pub fn install_tree(
+        &mut self,
+        version: u64,
+        tree: tree_sitter::Tree,
+        injections: Vec<crate::syntax::Injection>,
+    ) -> bool {
         match &mut self.syntax {
             Some(s) if version == self.version => {
                 s.tree = Some(tree);
+                s.injections = injections;
                 true
             }
             _ => false,

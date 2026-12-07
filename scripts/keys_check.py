@@ -150,6 +150,9 @@ class Jinn:
         self.root = tempfile.mkdtemp(prefix="jinn-keys-")
         ws = os.path.join(self.root, "ws")
         os.makedirs(os.path.join(ws, "src"))
+        os.makedirs(os.path.join(self.root, "cfg"), exist_ok=True)
+        with open(os.path.join(self.root, "cfg", "config.yaml"), "w") as f:
+            f.write("ui:\n  check_updates: false\n")
         with open(os.path.join(ws, "src", "main.rs"), "w") as f:
             f.write("fn main() {}\n")
         env = dict(

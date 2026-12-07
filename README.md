@@ -51,9 +51,8 @@ powershell -ExecutionPolicy Bypass -c "irm https://github.com/illindima/jinn/rel
 
 The script picks the build for your system (macOS Apple silicon or Intel; Linux x86_64 or
 arm64, static, so any distribution; Windows x64), checks its SHA-256 and puts `jinn` in
-`~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\jinn`, added to your `PATH`). Run it
-again to update. `JINN_VERSION=v0.1.0` installs a given release, `JINN_INSTALL_DIR` puts it
-elsewhere. Prefer to download by hand? Every archive and its checksum are on the
+`~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\jinn`, added to your `PATH`).
+`JINN_VERSION=v0.1.0` installs a given release, `JINN_INSTALL_DIR` puts it elsewhere. Prefer to download by hand? Every archive and its checksum are on the
 [releases page](https://github.com/illindima/jinn/releases).
 
 **From source** (Rust 1.85+):
@@ -68,6 +67,14 @@ cargo install --git https://github.com/illindima/jinn jinn --locked
 protocol: kitty, Ghostty, WezTerm, Alacritty, iTerm2 (turn on "Report keys using CSI u"),
 Windows Terminal. Others work, with a few `ctrl+shift` keys replaced by leader twins (see
 [Keyboard support](#shortcuts)).
+
+**Update:** `jinn update` downloads the newest release, checks its SHA-256 and replaces the
+program in place (running copies keep working; restart them to use the new one). Jinn also
+looks for a new release once a day: when there is one, the status bar says so and the
+welcome screen offers **Update Jinn**, which runs `jinn update` in a terminal pane (palette:
+"Jinn: update"). That check is one request to github.com; turn it off with
+`ui.check_updates: false`. Running the install script again works too. A `cargo install`
+build updates with `cargo install` again.
 
 **Uninstall:** delete the `jinn` binary; settings are in the folders `jinn --print-paths`
 lists, and the global brain in `~/.jinn`.
@@ -205,7 +212,7 @@ switch to it. `ui.tabs: compact` (or a window under 20 rows) gives the one-line 
   usage, or a Find in Files result.
 - How it works: without a language server, definitions come from tree-sitter. A whole-word
   search finds the files that mention the name, and only those are parsed. It works in
-  every language below except JSON, TOML, YAML, Markdown, HTML, CSS, XML and HCL, and needs
+  every language below except JSON, TOML, YAML, Markdown, HTML, CSS, XML, HCL and Vue, and needs
   no setup. It matches by name, so two unrelated `run` methods both show up; exact,
   type-aware results will come with language servers (M8).
 
@@ -307,7 +314,9 @@ add to.
 Syntax highlighting (tree-sitter, parsed off the UI thread) for Rust, C, C++, C#, Go,
 Java, Kotlin, Swift, Scala, Dart, Zig, JavaScript, TypeScript, TSX, Python, Ruby, PHP,
 Lua, Elixir, Erlang, Haskell, Julia, R, Bash/zsh, PowerShell, SQL, HTML, CSS, XML, JSON,
-TOML, YAML, Markdown, Nix, HCL/Terraform, Protocol Buffers and Makefiles. Files are
+TOML, YAML, Markdown, Nix, HCL/Terraform, Protocol Buffers, Makefiles and Vue single-file
+components (the template, with `<script>` as JavaScript or the TypeScript of
+`lang="ts"`/`"tsx"`, and `<style>` as CSS). Files are
 recognized by extension and by name (`Makefile`, `Gemfile`, `.bashrc`, `PKGBUILD`…).
 
 ### Git

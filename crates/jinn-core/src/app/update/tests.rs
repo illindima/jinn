@@ -856,3 +856,29 @@ fn agents_stack_get_names_and_alert_when_out_of_sight() {
     // Working is never an alert.
     assert!(status(&mut s, b, AgentStatus::Working).is_empty());
 }
+
+#[test]
+fn a_new_release_is_announced_and_installed_in_a_terminal() {
+    let mut s = st();
+    update(&mut s, Action::UpdateJinn);
+    assert!(
+        s.terminal_runs.is_empty(),
+        "no update command: nothing runs"
+    );
+
+    update(&mut s, Action::NewRelease("9.9.9".into()));
+    assert_eq!(s.new_release.as_deref(), Some("9.9.9"));
+    assert!(s.status.as_ref().unwrap().text.contains("9.9.9"));
+
+    s.update_command = Some("/opt/jinn update".into());
+    let fx = update(&mut s, Action::UpdateJinn);
+    let term = s.focused();
+    assert!(fx.contains(&Effect::SpawnPane {
+        id: term,
+        kind: PaneKind::Terminal
+    }));
+    assert_eq!(
+        s.terminal_runs.get(&term).map(String::as_str),
+        Some("/opt/jinn update")
+    );
+}

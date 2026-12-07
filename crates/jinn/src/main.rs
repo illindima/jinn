@@ -5,6 +5,7 @@ mod args;
 mod keys;
 mod logging;
 mod services;
+mod update;
 
 use std::io::{self, BufWriter};
 use std::path::Path;
@@ -67,6 +68,7 @@ fn run(args: Args, started: Instant) -> anyhow::Result<()> {
             app::agent::run_hook(&input, events.as_deref());
             return Ok(());
         }
+        Mode::Update => return update::run(),
         Mode::Run | Mode::StartupProbe | Mode::PrintPaths | Mode::Mcp | Mode::Keys => {}
     }
 
@@ -131,6 +133,7 @@ fn run(args: Args, started: Instant) -> anyhow::Result<()> {
     let glyphs = Glyphs::new(config.ui.icons, caps.unicode);
     let frame_interval = Duration::from_secs(1) / u32::from(config.ui.max_fps.clamp(1, 240));
     let mouse = config.ui.mouse;
+    let check_updates = config.ui.check_updates;
 
     let workspace = resolve_workspace(args.workspace.as_deref())?;
     let open_tree = args.workspace.is_some();
@@ -175,6 +178,9 @@ fn run(args: Args, started: Instant) -> anyhow::Result<()> {
     let result = runtime.block_on(async {
         let mut app = App::new(state, theme, glyphs, paths.layout_file());
         app.set_recent_file(paths.data_dir.join("recent.json"));
+        let check =
+            (check_updates && args.mode == Mode::Run).then(|| paths.state_dir.join("update.json"));
+        app.set_updates(update::command(), check);
         app.set_store(&app::session::database_path(&paths.data_dir));
         app.set_brain_dir(paths.brain_dir.clone(), paths.data_dir.clone());
         app.set_agent_dir(agent_dir.clone(), true);

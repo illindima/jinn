@@ -68,6 +68,10 @@ pub enum Action {
     CreateSetup,
     /// What the open folder has.
     SetFolder(crate::app::state::Folder),
+    /// A newer Jinn release is out.
+    NewRelease(String),
+    /// Runs the update command in a new terminal.
+    UpdateJinn,
     NewTab,
     CloseTab,
     NextTab,

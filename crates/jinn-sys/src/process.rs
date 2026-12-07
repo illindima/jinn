@@ -164,9 +164,58 @@ pub fn is_executable(path: &Path) -> bool {
     }
 }
 
+/// Replaces the program file `exe` (possibly running) with `new`, keeping it executable.
+/// Unix: `new` is copied beside `exe` and renamed over it, so a running copy keeps working.
+/// Windows, where a running program cannot be overwritten: `exe` is renamed to
+/// `<exe>.old` first (deleted on the next update).
+pub fn replace_exe(new: &Path, exe: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        let old = exe.with_extension("exe.old");
+        let _ = std::fs::remove_file(&old);
+        if exe.exists() {
+            std::fs::rename(exe, &old)?;
+        }
+        if let Err(e) = std::fs::copy(new, exe) {
+            // Put the old program back rather than leave none.
+            let _ = std::fs::rename(&old, exe);
+            return Err(e);
+        }
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let staged = exe.with_file_name(".jinn.new");
+        std::fs::copy(new, &staged)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))?;
+        }
+        std::fs::rename(&staged, exe).inspect_err(|_| {
+            let _ = std::fs::remove_file(&staged);
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::unwrap_used)]
     use super::*;
+
+    #[test]
+    fn replace_exe_swaps_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir
+            .path()
+            .join(if cfg!(windows) { "jinn.exe" } else { "jinn" });
+        let new = dir.path().join("new");
+        std::fs::write(&exe, b"old").unwrap();
+        std::fs::write(&new, b"new").unwrap();
+        replace_exe(&new, &exe).unwrap();
+        assert_eq!(std::fs::read(&exe).unwrap(), b"new");
+        assert!(is_executable(&exe) || cfg!(not(unix)));
+    }
 
     #[test]
     fn runs_a_command_with_closed_stdin() {

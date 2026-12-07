@@ -71,6 +71,7 @@ impl App {
                 stale,
             } => self.brain_loaded(root, result, stale),
             AppMsg::Git(reply) => self.on_git(reply),
+            AppMsg::NewRelease(version) => self.dispatch(Action::NewRelease(version)),
             AppMsg::Recent(list) => {
                 // Keep what was remembered meanwhile in front.
                 let mut recent = self.state.recent.clone();
@@ -196,7 +197,8 @@ impl App {
             }
             AppMsg::Parsed(parsed) => {
                 if let Some(doc) = self.docs.by_id(parsed.doc) {
-                    doc.borrow_mut().install_tree(parsed.version, parsed.tree);
+                    doc.borrow_mut()
+                        .install_tree(parsed.version, parsed.tree, parsed.injections);
                 }
             }
             msg @ (AppMsg::FindHits { .. }

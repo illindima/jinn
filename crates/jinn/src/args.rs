@@ -27,6 +27,8 @@ pub enum Mode {
     Hook,
     /// Show each key as Jinn reads it (`jinn keys`).
     Keys,
+    /// Install the newest release over this program (`jinn update`).
+    Update,
 }
 
 pub const USAGE: &str = "\
@@ -39,6 +41,7 @@ USAGE:
     jinn hook                       Used by Claude Code hooks to report agent status
     jinn keys                       Show each key as Jinn receives it (esc twice quits):
                                      to check what your terminal sends
+    jinn update                     Install the newest release in place of this jinn
 
 ARGS:
     [FOLDER]                   Workspace folder to open (default: current directory)
@@ -87,6 +90,9 @@ impl Args {
                 "keys" if out.workspace.is_none() && out.mode == Mode::Run => {
                     set_mode(&mut out, Mode::Keys)?;
                 }
+                "update" if out.workspace.is_none() && out.mode == Mode::Run => {
+                    set_mode(&mut out, Mode::Update)?;
+                }
                 "-w" | "--workspace" => {
                     let path = it.next().ok_or("--workspace needs a folder")?;
                     if out.workspace.is_some() {
@@ -128,6 +134,7 @@ mod tests {
         assert_eq!(parse(&[]).unwrap(), Args::default());
         assert_eq!(parse(&["-V"]).unwrap().mode, Mode::Version);
         assert_eq!(parse(&["keys"]).unwrap().mode, Mode::Keys);
+        assert_eq!(parse(&["update"]).unwrap().mode, Mode::Update);
         let a = parse(&["--config", "x.yaml", "--startup-probe"]).unwrap();
         assert_eq!(a.config, Some(PathBuf::from("x.yaml")));
         assert_eq!(a.mode, Mode::StartupProbe);

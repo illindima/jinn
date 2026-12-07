@@ -52,6 +52,7 @@ tree-sitter-nix.workspace = true
 tree-sitter-hcl.workspace = true
 tree-sitter-proto.workspace = true
 tree-sitter-make.workspace = true
+tree-sitter-vue-next.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 

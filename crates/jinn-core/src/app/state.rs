@@ -94,6 +94,10 @@ pub struct AppState {
     pub agents: BTreeMap<PaneId, AgentInfo>,
     /// The open folder (none until the app has looked at it).
     pub folder: Option<Folder>,
+    /// A newer Jinn release, once the app has found one.
+    pub new_release: Option<String>,
+    /// What a terminal runs to update Jinn (`/path/to/jinn update`); none disables updating.
+    pub update_command: Option<String>,
     pub quit: bool,
     next_pane: u64,
     next_status: u64,
@@ -130,6 +134,8 @@ impl AppState {
             terminal_shells: BTreeMap::new(),
             terminal_runs: BTreeMap::new(),
             folder: None,
+            new_release: None,
+            update_command: None,
             agents: BTreeMap::new(),
             quit: false,
             next_pane: 2,

@@ -342,7 +342,7 @@ def agent_main(binary: str) -> list:
     cfg = os.path.join(root, "cfg")
     os.makedirs(cfg)
     with open(os.path.join(cfg, "config.yaml"), "w") as f:
-        f.write(f'agents:\n  claude: "{fake}"\n  notify: false\n')
+        f.write(f'ui:\n  check_updates: false\nagents:\n  claude: "{fake}"\n  notify: false\n')
     env = dict(
         os.environ,
         JINN_KITTY_KEYBOARD="0",  # the harness cannot answer the keyboard query

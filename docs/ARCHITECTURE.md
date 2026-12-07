@@ -107,9 +107,12 @@ theme.rs         colours and glyph sets
 ### jinn (the binary)
 
 ```
-main.rs          CLI modes (run, hook, mcp, probes), config, terminal guard, runtime
+main.rs          CLI modes (run, hook, mcp, keys, update, probes), config, terminal guard, runtime
 args.rs          argument parsing
 logging.rs       tracing to <state>/logs
+keys.rs          `jinn keys`: prints each input event as Jinn reads it
+update.rs        new releases: the daily check (<state>/update.json) and `jinn update`
+                 (curl + tar, SHA-256 checked, jinn_sys::process::replace_exe)
 services.rs      AppMsg (results of background work), DocStore, file load/save, clipboard
 app/
   mod.rs         App: state + panes + services; dispatch()
@@ -215,7 +218,10 @@ A worked example, `ctrl+] v`:
   queued jobs, reparses incrementally and sends the tree back; it is installed only if the
   document has not changed since. Meanwhile the UI applies edits to its copy of the tree, so
   colors stay roughly right while typing. Rendering runs highlight queries over the visible
-  byte range only.
+  byte range only. A language with an injection query (Vue) has its embedded code found
+  after each parse and parsed as separate trees over those byte ranges
+  (`set_included_ranges`), one per language; their spans are painted over the outer
+  language's.
 - **Workspace services** (`jinn-fs`): the file index is a sorted `Vec` of `/`-separated
   relative paths behind an `Arc` (copy-on-write when it changes). The watcher filters events
   with the same ignore rules as the scan; a `.gitignore` edit or an OS overflow triggers a

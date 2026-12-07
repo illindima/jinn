@@ -167,6 +167,8 @@ pub struct UiConfig {
     pub mouse: bool,
     /// Upper bound on frames per second; input is coalesced into at most this many frames.
     pub max_fps: u16,
+    /// Look for a new Jinn release once a day (one request to github.com).
+    pub check_updates: bool,
 }
 
 impl Default for UiConfig {
@@ -178,6 +180,7 @@ impl Default for UiConfig {
             tabs: TabBar::Large,
             mouse: true,
             max_fps: 60,
+            check_updates: true,
         }
     }
 }
@@ -270,6 +273,7 @@ ui:
   tabs: large          # large (number, name, agents' status) | compact (one line)
   mouse: true          # click to focus panes and tabs
   max_fps: 60
+  check_updates: true  # look for a new release once a day; `jinn update` installs it
 
 keymap:
   mode: default        # default | vim (vim keys in the editor)

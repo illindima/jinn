@@ -212,19 +212,26 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
         Action::FindUsages => fx.push(Effect::FindUsages),
         Action::GotoDefinition => fx.push(Effect::GotoDefinition),
         Action::NewTerminal { shell } => {
-            let panes = &state.panes;
-            state.terminal_shells.retain(|id, _| panes.contains_key(id));
-            focus_main(state);
-            split(state, Axis::Vertical, PaneKind::Terminal, &mut fx);
-            let id = state.focused();
-            if state.kind_of(id) == Some(PaneKind::Terminal) {
-                // The new pane takes the lower third.
-                state.tab_mut().root.set_ratio_of(id, 0.65);
-                if let Some(shell) = shell.filter(|s| !s.trim().is_empty()) {
-                    state.terminal_shells.insert(id, shell);
+            new_terminal(state, shell, &mut fx);
+        }
+        Action::NewRelease(version) => {
+            state.set_status(
+                format!("jinn {version} is out: ctrl+] p, then \"update\""),
+                StatusLevel::Info,
+            );
+            state.new_release = Some(version);
+        }
+        Action::UpdateJinn => match state.update_command.clone() {
+            Some(command) => {
+                if let Some(id) = new_terminal(state, None, &mut fx) {
+                    state.terminal_runs.insert(id, command);
                 }
             }
-        }
+            None => state.set_status(
+                "This jinn cannot update itself: reinstall it (see the README)",
+                StatusLevel::Warn,
+            ),
+        },
         Action::ShellsDetected(names) => state.shells = names,
         Action::NewAgent { program } => new_agent(state, program, &mut fx),
         Action::AgentStatus {
@@ -391,4 +398,25 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
         }
     }
     fx
+}
+
+/// Opens a terminal below the main pane (in the lower third); its id.
+fn new_terminal(
+    state: &mut AppState,
+    shell: Option<String>,
+    fx: &mut Vec<Effect>,
+) -> Option<crate::model::layout::PaneId> {
+    let panes = &state.panes;
+    state.terminal_shells.retain(|id, _| panes.contains_key(id));
+    focus_main(state);
+    split(state, Axis::Vertical, PaneKind::Terminal, fx);
+    let id = state.focused();
+    if state.kind_of(id) != Some(PaneKind::Terminal) {
+        return None;
+    }
+    state.tab_mut().root.set_ratio_of(id, 0.65);
+    if let Some(shell) = shell.filter(|s| !s.trim().is_empty()) {
+        state.terminal_shells.insert(id, shell);
+    }
+    Some(id)
 }

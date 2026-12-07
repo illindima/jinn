@@ -78,7 +78,7 @@ fn bench_editor(c: &mut Criterion) {
     };
     if let Some((_, tree)) = jinn_editor::syntax::parse_now(jinn_editor::Lang::Rust, doc.text()) {
         let v = doc.version();
-        doc.install_tree(v, tree);
+        doc.install_tree(v, tree, Vec::new());
     }
     let doc = Rc::new(RefCell::new(doc));
     let fx = update(

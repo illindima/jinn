@@ -8,7 +8,7 @@ use jinn_core::model::git::BlameLine;
 use jinn_core::{Action, Key, Mouse, MouseButton, MouseKind, PaneCommand, PaneKind};
 use jinn_diff::Mark;
 use jinn_editor::graphemes::{LONG_LINE, char_at_visual_col, line_len_without_break};
-use jinn_editor::syntax::{Span as HlSpan, highlight};
+use jinn_editor::syntax::Span as HlSpan;
 use jinn_editor::{Document, Editor, MouseAction, Outcome, PromptKind};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
@@ -504,14 +504,11 @@ impl EditorPane {
         };
 
         // Work proportional to the viewport: highlight and search only the visible bytes.
-        let spans: Vec<HlSpan> = match &doc.syntax {
-            Some(s) => s
-                .tree
-                .as_ref()
-                .map(|tree| highlight(rope, tree, &s.config, start_byte..end_byte))
-                .unwrap_or_default(),
-            None => Vec::new(),
-        };
+        let spans: Vec<HlSpan> = doc
+            .syntax
+            .as_ref()
+            .map(|s| s.highlight(rope, start_byte..end_byte))
+            .unwrap_or_default();
         let show_matches = self
             .ed
             .prompt

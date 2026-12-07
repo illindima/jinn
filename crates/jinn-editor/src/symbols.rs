@@ -115,7 +115,8 @@ impl Lang {
             | Lang::Html
             | Lang::Css
             | Lang::Xml
-            | Lang::Hcl => Vec::new(),
+            | Lang::Hcl
+            | Lang::Vue => Vec::new(),
         }
     }
 

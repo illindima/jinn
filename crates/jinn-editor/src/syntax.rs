@@ -9,6 +9,7 @@
 //!   bounded for very large files.
 
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, OnceLock};
@@ -16,7 +17,9 @@ use std::thread;
 
 use ropey::Rope;
 use streaming_iterator::StreamingIterator;
-use tree_sitter::{InputEdit, Language, Node, Parser, Query, QueryCursor, TextProvider, Tree};
+use tree_sitter::{
+    InputEdit, Language, Node, Parser, Query, QueryCursor, Range, TextProvider, Tree,
+};
 
 use crate::document::DocId;
 
@@ -62,10 +65,12 @@ pub enum Lang {
     Hcl,
     Proto,
     Make,
+    /// Vue single-file components, with their script and style highlighted inside.
+    Vue,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 37] = [
+    pub const ALL: [Lang; 38] = [
         Lang::Rust,
         Lang::JavaScript,
         Lang::TypeScript,
@@ -103,6 +108,7 @@ impl Lang {
         Lang::Hcl,
         Lang::Proto,
         Lang::Make,
+        Lang::Vue,
     ];
 
     pub fn detect(path: &Path) -> Option<Lang> {
@@ -173,6 +179,7 @@ impl Lang {
             "hcl" | "tf" | "tfvars" | "nomad" => Lang::Hcl,
             "proto" => Lang::Proto,
             "mk" | "mak" | "make" => Lang::Make,
+            "vue" => Lang::Vue,
             _ => return None,
         })
     }
@@ -216,6 +223,7 @@ impl Lang {
             Lang::Hcl => "HCL",
             Lang::Proto => "Protocol Buffers",
             Lang::Make => "Makefile",
+            Lang::Vue => "Vue",
         }
     }
 
@@ -258,6 +266,7 @@ impl Lang {
             Lang::Hcl => tree_sitter_hcl::LANGUAGE.into(),
             Lang::Proto => tree_sitter_proto::LANGUAGE.into(),
             Lang::Make => tree_sitter_make::LANGUAGE.into(),
+            Lang::Vue => tree_sitter_vue_next::LANGUAGE.into(),
         }
     }
 
@@ -315,6 +324,28 @@ impl Lang {
             Lang::Hcl => vec![include_str!("../queries/hcl.scm")],
             Lang::Proto => vec![tree_sitter_proto::HIGHLIGHTS_QUERY],
             Lang::Make => vec![tree_sitter_make::HIGHLIGHTS_QUERY],
+            Lang::Vue => vec![include_str!("../queries/vue.scm")],
+        }
+    }
+
+    /// The language an embedded block names (`lang="ts"`, `javascript`, …).
+    pub fn from_name(name: &str) -> Option<Lang> {
+        Some(match name.trim().to_ascii_lowercase().as_str() {
+            "js" | "javascript" | "jsx" | "mjs" => Lang::JavaScript,
+            "ts" | "typescript" => Lang::TypeScript,
+            "tsx" => Lang::Tsx,
+            "css" | "scss" | "less" | "postcss" | "sass" => Lang::Css,
+            "html" => Lang::Html,
+            "json" => Lang::Json,
+            _ => return None,
+        })
+    }
+
+    /// The query that finds code of other languages inside this one.
+    fn injection_source(self) -> Option<&'static str> {
+        match self {
+            Lang::Vue => Some(include_str!("../queries/vue_injections.scm")),
+            _ => None,
         }
     }
 
@@ -417,6 +448,8 @@ pub struct LangConfig {
     query: Query,
     /// Highlight kind per capture index.
     kinds: Vec<Option<Hl>>,
+    /// Finds embedded code (`<script>` in Vue).
+    injections: Option<Query>,
 }
 
 impl LangConfig {
@@ -454,11 +487,17 @@ impl LangConfig {
             .iter()
             .map(|n| Hl::from_capture(n))
             .collect();
+        let injections = lang.injection_source().and_then(|src| {
+            Query::new(&language, src)
+                .map_err(|e| tracing::error!("{} injection query invalid: {e}", lang.name()))
+                .ok()
+        });
         Some(LangConfig {
             lang,
             language,
             query,
             kinds,
+            injections,
         })
     }
 }
@@ -527,12 +566,120 @@ pub fn highlight(
         .collect()
 }
 
+/// Code of another language inside a document (`<script lang="ts">` in a Vue file),
+/// parsed on its own: the tree covers only that code's byte ranges of the document.
+#[derive(Debug, Clone)]
+pub struct Injection {
+    pub config: Arc<LangConfig>,
+    pub tree: Tree,
+}
+
+/// The embedded code `tree` contains, by language: (language, byte ranges).
+fn injected_ranges(config: &LangConfig, tree: &Tree, rope: &Rope) -> Vec<(Lang, Vec<Range>)> {
+    let Some(query) = &config.injections else {
+        return Vec::new();
+    };
+    let content = query.capture_index_for_name("injection.content");
+    let named = query.capture_index_for_name("injection.language");
+    // Per content node: its language, and whether the match named it explicitly.
+    let mut found: Vec<(Range, Lang, bool)> = Vec::new();
+    let mut cursor = QueryCursor::new();
+    let mut matches = cursor.matches(query, tree.root_node(), RopeProvider(rope));
+    while let Some(m) = matches.next() {
+        let Some(node) = m
+            .captures()
+            .iter()
+            .find(|c| Some(c.index) == content)
+            .map(|c| c.node)
+        else {
+            continue;
+        };
+        let explicit: Option<String> = m
+            .captures()
+            .iter()
+            .find(|c| Some(c.index) == named)
+            .map(|c| rope.byte_slice(c.node.byte_range()).to_string());
+        let property = || -> Option<String> {
+            query
+                .property_settings(m.pattern_index)
+                .iter()
+                .find(|p| &*p.key == "injection.language")
+                .and_then(|p| p.value.as_deref().map(str::to_string))
+        };
+        let Some(lang) = explicit
+            .clone()
+            .or_else(property)
+            .and_then(|n: String| Lang::from_name(&n))
+        else {
+            continue;
+        };
+        let range = node.range();
+        match found.iter_mut().find(|(r, _, _)| *r == range) {
+            Some(slot) if explicit.is_some() && !slot.2 => *slot = (range, lang, true),
+            Some(_) => {}
+            None => found.push((range, lang, explicit.is_some())),
+        }
+    }
+    let mut out: Vec<(Lang, Vec<Range>)> = Vec::new();
+    for (range, lang, _) in found {
+        if range.start_byte >= range.end_byte {
+            continue;
+        }
+        match out.iter_mut().find(|(l, _)| *l == lang) {
+            Some((_, ranges)) => ranges.push(range),
+            None => out.push((lang, vec![range])),
+        }
+    }
+    for (_, ranges) in &mut out {
+        ranges.sort_by_key(|r| r.start_byte);
+    }
+    out
+}
+
+/// Parses the code embedded in `tree` (a Vue file's script and style), each language as
+/// one tree over its ranges.
+pub fn parse_injections(
+    config: &LangConfig,
+    tree: &Tree,
+    rope: &Rope,
+    parsers: &mut HashMap<Lang, Parser>,
+) -> Vec<Injection> {
+    let mut out = Vec::new();
+    for (lang, ranges) in injected_ranges(config, tree, rope) {
+        let Some(inner) = lang.config() else {
+            continue;
+        };
+        let parser = match parsers.entry(lang) {
+            Entry::Occupied(e) => e.into_mut(),
+            Entry::Vacant(e) => match new_parser(&inner) {
+                Some(p) => e.insert(p),
+                None => continue,
+            },
+        };
+        if parser.set_included_ranges(&ranges).is_err() {
+            continue;
+        }
+        let parsed = parse(parser, rope, None);
+        // The parser is shared: give it the whole text back for the next document.
+        let _ = parser.set_included_ranges(&[]);
+        if let Some(tree) = parsed {
+            out.push(Injection {
+                config: inner,
+                tree,
+            });
+        }
+    }
+    out
+}
+
 /// Per-document syntax state, owned by the document on the UI thread.
 #[derive(Debug)]
 pub struct Syntax {
     pub config: Arc<LangConfig>,
     /// Latest tree from the worker, with local edits applied since.
     pub tree: Option<Tree>,
+    /// Code of other languages inside it, with the same edits applied.
+    pub injections: Vec<Injection>,
     /// Edits not yet sent to the worker.
     pending: Vec<InputEdit>,
     /// Send a full reparse instead of an incremental one (after reload).
@@ -546,6 +693,7 @@ impl Syntax {
         Self {
             config,
             tree: None,
+            injections: Vec::new(),
             pending: Vec::new(),
             reset: true,
             sent_version: u64::MAX,
@@ -553,7 +701,11 @@ impl Syntax {
     }
 
     pub fn on_edits(&mut self, edits: &[InputEdit]) {
-        if let Some(tree) = &mut self.tree {
+        let trees = self
+            .tree
+            .iter_mut()
+            .chain(self.injections.iter_mut().map(|i| &mut i.tree));
+        for tree in trees {
             for e in edits {
                 tree.edit(e);
             }
@@ -564,6 +716,19 @@ impl Syntax {
     pub fn reset(&mut self) {
         self.pending.clear();
         self.reset = true;
+    }
+
+    /// Highlights `byte_range`: the document's own language, then the code embedded in it
+    /// on top.
+    pub fn highlight(&self, rope: &Rope, byte_range: std::ops::Range<usize>) -> Vec<Span> {
+        let Some(tree) = &self.tree else {
+            return Vec::new();
+        };
+        let mut spans = highlight(rope, tree, &self.config, byte_range.clone());
+        for inj in &self.injections {
+            spans.extend(highlight(rope, &inj.tree, &inj.config, byte_range.clone()));
+        }
+        spans
     }
 
     /// Builds a job if the worker has not seen `version` yet.
@@ -599,6 +764,7 @@ pub struct Parsed {
     pub doc: DocId,
     pub version: u64,
     pub tree: Tree,
+    pub injections: Vec<Injection>,
 }
 
 enum Msg {
@@ -688,10 +854,12 @@ fn worker_loop(rx: Receiver<Msg>, on_parsed: impl Fn(Parsed)) {
             }
             if let Some(tree) = parse(parser, &job.rope, old.as_ref()) {
                 trees.insert(job.doc, tree.clone());
+                let injections = parse_injections(&config, &tree, &job.rope, &mut parsers);
                 on_parsed(Parsed {
                     doc: job.doc,
                     version: job.version,
                     tree,
+                    injections,
                 });
             }
         }
@@ -725,10 +893,13 @@ pub fn highlight_text(path: &std::path::Path, text: &str) -> Vec<Span> {
         return Vec::new();
     };
     let rope = Rope::from_str(text);
-    match parse_now(lang, &rope) {
-        Some((config, tree)) => highlight(&rope, &tree, &config, 0..rope.len_bytes()),
-        None => Vec::new(),
-    }
+    let Some((config, tree)) = parse_now(lang, &rope) else {
+        return Vec::new();
+    };
+    let mut syntax = Syntax::new(config.clone());
+    syntax.injections = parse_injections(&config, &tree, &rope, &mut HashMap::new());
+    syntax.tree = Some(tree);
+    syntax.highlight(&rope, 0..rope.len_bytes())
 }
 
 /// Parses synchronously (used by tests and benchmarks).
@@ -900,6 +1071,12 @@ mod tests {
             "ifeq",
             Hl::Keyword,
         ),
+        (
+            Lang::Vue,
+            "<template>\n  <div class=\"a\">{{ msg }}</div>\n</template>\n",
+            "div",
+            Hl::Tag,
+        ),
     ];
 
     #[test]
@@ -933,6 +1110,29 @@ mod tests {
                 "{lang:?} has no sample"
             );
         }
+    }
+
+    #[test]
+    fn vue_highlights_its_script_and_style_in_their_languages() {
+        let text = "<template>\n  <div>{{ count }}</div>\n</template>\n\n<script setup lang=\"ts\">\nconst count: number = 1\n</script>\n\n<script>\nexport default {}\n</script>\n\n<style scoped>\n.a { color: red; }\n</style>\n";
+        let spans = highlight_text(std::path::Path::new("App.vue"), text);
+        let kind = |word: &str| {
+            let start = text.find(word).unwrap();
+            spans
+                .iter()
+                .filter(|s| s.start <= start && start + word.len() <= s.end)
+                .min_by_key(|s| s.end - s.start)
+                .map(|s| s.hl)
+        };
+        assert_eq!(kind("div"), Some(Hl::Tag), "the template");
+        assert_eq!(kind("const"), Some(Hl::Keyword), "<script lang=\"ts\">");
+        assert_eq!(kind("number"), Some(Hl::Type), "TypeScript, not JavaScript");
+        assert_eq!(kind("export"), Some(Hl::Keyword), "<script> is JavaScript");
+        assert_eq!(kind("color"), Some(Hl::Property), "<style> is CSS");
+        assert_eq!(
+            Lang::detect(std::path::Path::new("App.vue")),
+            Some(Lang::Vue)
+        );
     }
 
     #[test]

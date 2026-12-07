@@ -191,6 +191,20 @@ impl App {
         });
     }
 
+    /// Lets "Jinn: update" run `command`, and (with `check`) looks for a newer release in
+    /// the background, remembering the answer in `file` for a day.
+    pub fn set_updates(&mut self, command: Option<String>, check: Option<PathBuf>) {
+        self.state.update_command = command;
+        if let Some(file) = check {
+            let tx = self.msg_tx.clone();
+            tokio::task::spawn_blocking(move || {
+                if let Some(version) = crate::update::newer_release(&file) {
+                    let _ = tx.send(AppMsg::NewRelease(version));
+                }
+            });
+        }
+    }
+
     /// Reads the recent-workspaces list from `path` (in the background) and keeps it there.
     pub fn set_recent_file(&mut self, path: PathBuf) {
         self.recent_file = Some(path.clone());
