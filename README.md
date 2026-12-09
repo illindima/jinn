@@ -426,4 +426,4 @@ cargo insta review                                  # after intentional UI chang
 
 ## License
 
-MIT or Apache-2.0, at your option (as declared in `Cargo.toml`).
+MIT, see [LICENSE](LICENSE).

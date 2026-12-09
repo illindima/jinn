@@ -72,7 +72,7 @@ jobs:
             name=$prog-$target
             mkdir -p "$name"
             cp "target/$target/release/hefest$ext" "$name/$prog$ext"
-            cp README.md "$name/"
+            cp README.md LICENSE "$name/"
             if [[ $target == *windows* ]]; then
               archive=$name.zip
               7z a "dist/$archive" "$name" > /dev/null
