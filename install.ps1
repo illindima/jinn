@@ -1,33 +1,33 @@
-# Installs Jinn on Windows from its GitHub releases.
+# Installs Hefest on Windows from its GitHub releases.
 #
-#   powershell -ExecutionPolicy Bypass -c "irm https://github.com/illindima/jinn/releases/latest/download/install.ps1 | iex"
+#   powershell -ExecutionPolicy Bypass -c "irm https://github.com/illindima/hefest/releases/latest/download/install.ps1 | iex"
 #
 # Settings (environment variables):
-#   JINN_VERSION      a release tag such as v0.2.0 (default: the latest release)
-#   JINN_INSTALL_DIR  where jinn.exe goes (default: %LOCALAPPDATA%\Programs\jinn)
-#   JINN_DOWNLOAD_URL where the archives are (default: the release on GitHub)
+#   HEFEST_VERSION      a release tag such as v0.2.0 (default: the latest release)
+#   HEFEST_INSTALL_DIR  where hefest.exe goes (default: %LOCALAPPDATA%\Programs\hefest)
+#   HEFEST_DOWNLOAD_URL where the archives are (default: the release on GitHub)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$Repo = 'illindima/jinn'
+$Repo = 'illindima/hefest'
 
-function Install-Jinn {
+function Install-Hefest {
     # x64 build; Windows on Arm runs it through emulation.
     $target = 'x86_64-pc-windows-msvc'
-    if ($env:JINN_DOWNLOAD_URL) {
-        $base = $env:JINN_DOWNLOAD_URL
-    } elseif ($env:JINN_VERSION) {
-        $base = "https://github.com/$Repo/releases/download/$($env:JINN_VERSION)"
+    if ($env:HEFEST_DOWNLOAD_URL) {
+        $base = $env:HEFEST_DOWNLOAD_URL
+    } elseif ($env:HEFEST_VERSION) {
+        $base = "https://github.com/$Repo/releases/download/$($env:HEFEST_VERSION)"
     } else {
         $base = "https://github.com/$Repo/releases/latest/download"
     }
-    $dir = if ($env:JINN_INSTALL_DIR) { $env:JINN_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\jinn' }
-    $archive = "jinn-$target.zip"
+    $dir = if ($env:HEFEST_INSTALL_DIR) { $env:HEFEST_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\hefest' }
+    $archive = "hefest-$target.zip"
 
-    $tmp = Join-Path ([IO.Path]::GetTempPath()) ("jinn-" + [Guid]::NewGuid())
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ("hefest-" + [Guid]::NewGuid())
     New-Item -ItemType Directory -Path $tmp | Out-Null
     try {
-        Write-Host "jinn: downloading $archive"
+        Write-Host "hefest: downloading $archive"
         Invoke-WebRequest -UseBasicParsing "$base/$archive" -OutFile (Join-Path $tmp $archive)
         Invoke-WebRequest -UseBasicParsing "$base/$archive.sha256" -OutFile (Join-Path $tmp "$archive.sha256")
         $expected = ((Get-Content (Join-Path $tmp "$archive.sha256") -Raw).Trim() -split '\s+')[0].ToLower()
@@ -38,26 +38,26 @@ function Install-Jinn {
 
         Expand-Archive (Join-Path $tmp $archive) -DestinationPath $tmp -Force
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
-        $exe = Join-Path $dir 'jinn.exe'
-        # A running jinn.exe cannot be overwritten, but it can be renamed out of the way.
+        $exe = Join-Path $dir 'hefest.exe'
+        # A running hefest.exe cannot be overwritten, but it can be renamed out of the way.
         if (Test-Path $exe) {
             Remove-Item "$exe.old" -Force -ErrorAction SilentlyContinue
-            Rename-Item $exe 'jinn.exe.old' -Force
+            Rename-Item $exe 'hefest.exe.old' -Force
         }
-        Copy-Item (Join-Path $tmp "jinn-$target\jinn.exe") $exe -Force
-        Write-Host "jinn: installed $(& $exe --version) to $exe"
+        Copy-Item (Join-Path $tmp "hefest-$target\hefest.exe") $exe -Force
+        Write-Host "hefest: installed $(& $exe --version) to $exe"
 
         $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
         if (-not (($userPath -split ';') -contains $dir)) {
             $newPath = if ($userPath) { "$userPath;$dir" } else { $dir }
             [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
-            Write-Host "jinn: added $dir to your PATH; open a new terminal, then run: jinn"
+            Write-Host "hefest: added $dir to your PATH; open a new terminal, then run: hefest"
         } else {
-            Write-Host 'jinn: run: jinn'
+            Write-Host 'hefest: run: hefest'
         }
     } finally {
         Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 
-Install-Jinn
+Install-Hefest

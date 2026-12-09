@@ -7,19 +7,19 @@ version = "0.1.1"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/illindima/jinn"
+repository = "https://github.com/illindima/hefest"
 
 [workspace.dependencies]
-jinn-core = { path = "crates/jinn-core" }
-jinn-ui = { path = "crates/jinn-ui" }
-jinn-sys = { path = "crates/jinn-sys" }
-jinn-editor = { path = "crates/jinn-editor" }
-jinn-fs = { path = "crates/jinn-fs" }
-jinn-diff = { path = "crates/jinn-diff" }
-jinn-git = { path = "crates/jinn-git" }
-jinn-term = { path = "crates/jinn-term" }
-jinn-store = { path = "crates/jinn-store" }
-jinn-brain = { path = "crates/jinn-brain" }
+hefest-core = { path = "crates/hefest-core" }
+hefest-ui = { path = "crates/hefest-ui" }
+hefest-sys = { path = "crates/hefest-sys" }
+hefest-editor = { path = "crates/hefest-editor" }
+hefest-fs = { path = "crates/hefest-fs" }
+hefest-diff = { path = "crates/hefest-diff" }
+hefest-git = { path = "crates/hefest-git" }
+hefest-term = { path = "crates/hefest-term" }
+hefest-store = { path = "crates/hefest-store" }
+hefest-brain = { path = "crates/hefest-brain" }
 
 ratatui = "0.30"
 crossterm = { version = "0.29", features = ["event-stream"] }

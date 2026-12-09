@@ -1,0 +1,27 @@
+[package]
+name = "hefest-git"
+description = "Hefest: git status, diffs, staging (also by hunk and line), commits, branches, log graph, remotes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+hefest-core.workspace = true
+hefest-diff.workspace = true
+hefest-sys.workspace = true
+gix.workspace = true
+dunce.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "status"
+harness = false
+
+[lints]
+workspace = true

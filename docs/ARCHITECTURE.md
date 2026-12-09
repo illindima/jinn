@@ -1,62 +1,62 @@
-# Jinn architecture
+# Hefest architecture
 
-Jinn is a terminal workspace for working with AI coding agents: Claude Code, Copilot CLI
+Hefest is a terminal workspace for working with AI coding agents: Claude Code, Copilot CLI
 and others run in panes beside the editor, the file tree, git and a second brain of notes,
 on Windows, macOS and Linux. This document explains how it is built: the layers, what each
 crate and module does, how data moves through them, and the configuration.
 
 ## 1. Layers
 
-Jinn is an onion. The inside knows nothing of the outside; each ring may use only the rings
-inside it. `crates/jinn/tests/layers.rs` fails the build when a crate reaches outward.
+Hefest is an onion. The inside knows nothing of the outside; each ring may use only the rings
+inside it. `crates/hefest/tests/layers.rs` fails the build when a crate reaches outward.
 
 ```
  ┌───────────────────────────────────────────────────────────────────────────┐
- │ root      jinn            the binary: wires adapters to the domain, runs   │
+ │ root      hefest            the binary: wires adapters to the domain, runs   │
  │                           the event loop and executes effects              │
  │ ┌───────────────────────────────────────────────────────────────────────┐ │
- │ │ ui        jinn-ui        draws state, turns keys into Actions          │ │
- │ │ adapters  jinn-sys  jinn-fs  jinn-git  jinn-term  jinn-store           │ │
- │ │           jinn-brain     the outside world, behind domain types        │ │
+ │ │ ui        hefest-ui        draws state, turns keys into Actions          │ │
+ │ │ adapters  hefest-sys  hefest-fs  hefest-git  hefest-term  hefest-store           │ │
+ │ │           hefest-brain     the outside world, behind domain types        │ │
  │ │ ┌───────────────────────────────────────────────────────────────────┐ │ │
- │ │ │ domain  jinn-core  jinn-editor  jinn-diff                         │ │ │
+ │ │ │ domain  hefest-core  hefest-editor  hefest-diff                         │ │ │
  │ │ │         plain data and pure functions; no I/O, no threads         │ │ │
  │ │ └───────────────────────────────────────────────────────────────────┘ │ │
  │ └───────────────────────────────────────────────────────────────────────┘ │
  └───────────────────────────────────────────────────────────────────────────┘
 ```
 
-| Crate | Ring | Depends on (Jinn crates) | What it is |
+| Crate | Ring | Depends on (Hefest crates) | What it is |
 |---|---|---|---|
-| `jinn-diff` | domain | — | line and word diffs, side-by-side rows, partial apply, conflict markers |
-| `jinn-core` | domain | diff | the model, the app state and its reducer, commands, keymap, config schema |
-| `jinn-editor` | domain | core | documents, selections, undo tree, search, vim, syntax highlighting |
-| `jinn-sys` | adapter | core | OS paths, terminal setup, capabilities, shells, process trees; the only crate with `cfg(windows)` |
-| `jinn-fs` | adapter | core | file index scan, watcher, project search |
-| `jinn-git` | adapter | core, diff, sys | a repository: status, diffs, staging, commits, branches, log, remotes |
-| `jinn-term` | adapter | core, sys | PTYs (ConPTY on Windows), VT emulation, input encoding |
-| `jinn-store` | adapter | — | SQLite: each folder's last layout |
-| `jinn-brain` | adapter | core, sys | Markdown notes, retrieval, context packs, the MCP server |
-| `jinn-ui` | ui | core, editor, diff, term | ratatui rendering, the `Pane` trait and every pane, theme |
-| `jinn` | root | all | CLI, event loop, effect executor, background services |
+| `hefest-diff` | domain | — | line and word diffs, side-by-side rows, partial apply, conflict markers |
+| `hefest-core` | domain | diff | the model, the app state and its reducer, commands, keymap, config schema |
+| `hefest-editor` | domain | core | documents, selections, undo tree, search, vim, syntax highlighting |
+| `hefest-sys` | adapter | core | OS paths, terminal setup, capabilities, shells, process trees; the only crate with `cfg(windows)` |
+| `hefest-fs` | adapter | core | file index scan, watcher, project search |
+| `hefest-git` | adapter | core, diff, sys | a repository: status, diffs, staging, commits, branches, log, remotes |
+| `hefest-term` | adapter | core, sys | PTYs (ConPTY on Windows), VT emulation, input encoding |
+| `hefest-store` | adapter | — | SQLite: each folder's last layout |
+| `hefest-brain` | adapter | core, sys | Markdown notes, retrieval, context packs, the MCP server |
+| `hefest-ui` | ui | core, editor, diff, term | ratatui rendering, the `Pane` trait and every pane, theme |
+| `hefest` | root | all | CLI, event loop, effect executor, background services |
 
 Two rules keep it honest:
 
-- **Domain types flow outward, never in.** Adapters return `jinn_core::model` types
+- **Domain types flow outward, never in.** Adapters return `hefest_core::model` types
   (`FileIndex`, `Hit`, `git::Status`, `Note`), so the reducer and the UI never see gix,
   notify, rusqlite or tantivy.
-- **One exception, written down.** `jinn-ui`'s terminal pane draws `jinn-term`'s live grid
+- **One exception, written down.** `hefest-ui`'s terminal pane draws `hefest-term`'s live grid
   directly: copying it into a domain type every frame would cost more than the rule is worth.
 
 ## 2. Modules
 
-### jinn-core
+### hefest-core
 
 ```
-model/            what Jinn is about — plain data, serde, no behaviour beyond the data's own
+model/            what Hefest is about — plain data, serde, no behaviour beyond the data's own
   layout.rs       PaneId, PaneKind, Node (the split tree), Dir, Axis, LayoutSnapshot
   geometry.rs     Rect, and splitting it
-  key.rs input.rs Key { code, mods }, mouse and paste events: Jinn's own, not crossterm's
+  key.rs input.rs Key { code, mods }, mouse and paste events: Hefest's own, not crossterm's
   files.rs        FileIndex: the folder's files, sorted, relative, '/'-separated
   find.rs         FindRequest, SearchQuery, Hit, SearchStats
   git/            Status, Change, Commit + GraphBuilder, Branch, Stash, FileDiffView, …
@@ -84,14 +84,14 @@ config/           the YAML schema
 
 | Crate | Modules |
 |---|---|
-| `jinn-sys` | `paths` (config/data/state dirs, overrides), `terminal` (raw mode, restore, panic hook, notifications), `caps` (what the terminal supports), `input` (crossterm → `Key`), `shells` (installed shells), `process` (process trees) |
-| `jinn-fs` | `index` (`scan`, `scan_dir`, ignore rules), `watcher` (debounced, filtered batches), `search` (ripgrep's searcher, streaming hits) |
-| `jinn-git` | `status`, `log`, `refs` (parsers of git's porcelain output), `ops` (`Repo`: reads through gix, writes through the git CLI), `cli` (running git non-interactively) |
-| `jinn-term` | `terminal` (`Terminal::spawn`, the reader and waiter threads, the grid), `input` (keys, paste and mouse to bytes) |
-| `jinn-store` | `Store`: `latest_for(folder)`, `save_state`, `load_state` |
-| `jinn-brain` | `store` (notes on disk, project brain setup), `brain` (the index and retrieval), `embed` (`Embedder`), `mcp` (`jinn mcp`), `secrets` (scanning captures), `clock` |
+| `hefest-sys` | `paths` (config/data/state dirs, overrides), `terminal` (raw mode, restore, panic hook, notifications), `caps` (what the terminal supports), `input` (crossterm → `Key`), `shells` (installed shells), `process` (process trees) |
+| `hefest-fs` | `index` (`scan`, `scan_dir`, ignore rules), `watcher` (debounced, filtered batches), `search` (ripgrep's searcher, streaming hits) |
+| `hefest-git` | `status`, `log`, `refs` (parsers of git's porcelain output), `ops` (`Repo`: reads through gix, writes through the git CLI), `cli` (running git non-interactively) |
+| `hefest-term` | `terminal` (`Terminal::spawn`, the reader and waiter threads, the grid), `input` (keys, paste and mouse to bytes) |
+| `hefest-store` | `Store`: `latest_for(folder)`, `save_state`, `load_state` |
+| `hefest-brain` | `store` (notes on disk, project brain setup), `brain` (the index and retrieval), `embed` (`Embedder`), `mcp` (`hefest mcp`), `secrets` (scanning captures), `clock` |
 
-### jinn-ui
+### hefest-ui
 
 ```
 view/            the frame: tab bar, panes, status bar, overlays
@@ -104,15 +104,15 @@ finder.rs find.rs  the go-to-file and Find in Files overlays
 theme.rs         colours and glyph sets
 ```
 
-### jinn (the binary)
+### hefest (the binary)
 
 ```
 main.rs          CLI modes (run, hook, mcp, keys, update, probes), config, terminal guard, runtime
 args.rs          argument parsing
 logging.rs       tracing to <state>/logs
-keys.rs          `jinn keys`: prints each input event as Jinn reads it
-update.rs        new releases: the daily check (<state>/update.json) and `jinn update`
-                 (curl + tar, SHA-256 checked, jinn_sys::process::replace_exe)
+keys.rs          `hefest keys`: prints each input event as Hefest reads it
+update.rs        new releases: the daily check (<state>/update.json) and `hefest update`
+                 (curl + tar, SHA-256 checked, hefest_sys::process::replace_exe)
 services.rs      AppMsg (results of background work), DocStore, file load/save, clipboard
 app/
   mod.rs         App: state + panes + services; dispatch()
@@ -131,7 +131,7 @@ touches the world is an `Effect` the app runs. Results come back as messages tha
 `Action`s or pane updates.
 
 ```
-  terminal ──crossterm──► jinn-sys::input ──► Key / Mouse / Paste
+  terminal ──crossterm──► hefest-sys::input ──► Key / Mouse / Paste
                                                    │
                          ┌─────────────────────────┤
                          ▼                         ▼
@@ -148,7 +148,7 @@ touches the world is an `Effect` the app runs. Results come back as messages tha
    │           AppMsg / PaneMsg over mpsc ──► app::events
    └──────────────────── Action ◄──────────────┘          └──► PaneMsg into a Pane
 
-  draw:  run_loop (when dirty, ≤ max_fps) ──► jinn_ui::render(&AppState, &mut Panes, &Theme)
+  draw:  run_loop (when dirty, ≤ max_fps) ──► hefest_ui::render(&AppState, &mut Panes, &Theme)
 ```
 
 - **State** (`AppState`) is plain data: tabs and their split trees, pane kinds, focus, mode,
@@ -164,7 +164,7 @@ touches the world is an `Effect` the app runs. Results come back as messages tha
 
 A worked example, `ctrl+] v`:
 
-1. crossterm reports two key presses; `jinn_sys::input` makes them `Key`s.
+1. crossterm reports two key presses; `hefest_sys::input` makes them `Key`s.
 2. `on_key` holds `ctrl+]` as a pending chord, then resolves `v` to `pane.split_right`.
 3. `update` runs `Action::Split { axis: Horizontal, kind: Scratch }`: it wraps the focused leaf in a `Node::Split`,
    records the new pane's kind and returns `Effect::SpawnPane { id, kind }`.
@@ -199,11 +199,11 @@ A worked example, `ctrl+] v`:
 
 ## 5a. Files and editor
 
-- **Documents** (`jinn_editor::Document`) hold a rope with the file's original bytes
+- **Documents** (`hefest_editor::Document`) hold a rope with the file's original bytes
   decoded (line endings untouched, so saving is byte-exact), the encoding, an undo tree and
   per-document syntax state. Edits are `ChangeSet`s (sorted, non-overlapping, in char
   offsets); applying one returns its inverse and the tree-sitter `InputEdit`s.
-- **Views** (`jinn_editor::Editor`) hold selections (multi-cursor), scroll, prompt and vim
+- **Views** (`hefest_editor::Editor`) hold selections (multi-cursor), scroll, prompt and vim
   state. Several editor panes can show one document: the app's `DocStore` shares it as
   `Rc<RefCell<Document>>` on the UI thread. Each view re-clamps its selections when the
   document version changes under it.
@@ -214,7 +214,7 @@ A worked example, `ctrl+] v`:
   focused main pane, replacing a placeholder) → `Effect::OpenInPane` → load on the blocking
   pool → `PaneMsg::Doc`.
 - **Highlighting:** after every update the app asks each document for a parse job (only if
-  its version changed). One `jinn-syntax` thread keeps a tree per document, coalesces
+  its version changed). One `hefest-syntax` thread keeps a tree per document, coalesces
   queued jobs, reparses incrementally and sends the tree back; it is installed only if the
   document has not changed since. Meanwhile the UI applies edits to its copy of the tree, so
   colors stay roughly right while typing. Rendering runs highlight queries over the visible
@@ -222,7 +222,7 @@ A worked example, `ctrl+] v`:
   after each parse and parsed as separate trees over those byte ranges
   (`set_included_ranges`), one per language; their spans are painted over the outer
   language's.
-- **Workspace services** (`jinn-fs`): the file index is a sorted `Vec` of `/`-separated
+- **Workspace services** (`hefest-fs`): the file index is a sorted `Vec` of `/`-separated
   relative paths behind an `Arc` (copy-on-write when it changes). The watcher filters events
   with the same ignore rules as the scan; a `.gitignore` edit or an OS overflow triggers a
   full rescan. Project search walks the index with ripgrep's searcher on a thread pool and
@@ -234,22 +234,22 @@ A worked example, `ctrl+] v`:
 
 ## 5b. Git
 
-- **Two engines.** `jinn-git` reads with gix (status, blobs at `HEAD` and in the index)
+- **Two engines.** `hefest-git` reads with gix (status, blobs at `HEAD` and in the index)
   and writes with the git CLI (stage, commit, branches, stash, network), so hooks,
   credential helpers, `core.sshCommand`, filters and the user's config behave exactly as in
   a shell. Every CLI call is non-interactive (`GIT_TERMINAL_PROMPT=0`, batch-mode SSH,
   stdin closed unless used, `CREATE_NO_WINDOW` on Windows) and passes paths as NUL-separated
   literal pathspecs on stdin.
 - **Line staging** never builds patches. For a selection of changed lines the new index
-  content is computed directly (`jinn_diff::apply_selected` over a zero-context diff),
+  content is computed directly (`hefest_diff::apply_selected` over a zero-context diff),
   written with `git hash-object -w` and put in the index with `git update-index
   --cacheinfo`, keeping the file mode. Unstaging is the same between `HEAD` and the index;
   discarding is the same between the index and the work tree (written atomically). A
   selection that covers every change becomes the whole-file operation. CRLF work trees with
   an LF index (`core.autocrlf`) are diffed without the CRs and restored on discard.
-- **The app's git service** (`jinn/src/app/git.rs`) owns the `Repo` (an
+- **The app's git service** (`hefest/src/app/git.rs`) owns the `Repo` (an
   `Arc<ThreadSafeRepository>` underneath). Index and work-tree writes run in order on one
-  `jinn-git` thread; status refreshes coalesce (one running, at most one queued) and are
+  `hefest-git` thread; status refreshes coalesce (one running, at most one queued) and are
   triggered by watcher batches, by `FsChange::GitMeta` (the watcher folds `.git/index`,
   `HEAD`, refs and operation files into one signal per batch, and ignores lock files and
   objects), by terminal focus and after operations. Network operations run on the blocking
@@ -268,15 +268,15 @@ A worked example, `ctrl+] v`:
 
 - **Ownership.** A terminal pane's `PaneKind::Terminal` lives in the state like any pane;
   `Action::NewTerminal { shell }` splits the main area and records the chosen shell. When
-  the app runs the `SpawnPane` effect it starts the program (`jinn_term::Terminal::spawn`)
+  the app runs the `SpawnPane` effect it starts the program (`hefest_term::Terminal::spawn`)
   and hands the `Terminal` to the pane in a `PaneMsg::Terminal`. From then on the pane owns
-  it: keys, paste and mouse are encoded (`jinn_term::input`) and written straight to the
+  it: keys, paste and mouse are encoded (`hefest_term::input`) and written straight to the
   PTY, and render reads the grid under a short lock. Dropping the pane drops the
   `Terminal`, which kills its `ProcessTree`.
-- **Output.** A `jinn-pty-read` thread parses output into the `Term` and sets a dirty flag;
+- **Output.** A `hefest-pty-read` thread parses output into the `Term` and sets a dirty flag;
   only the false→true transition sends `AppMsg::TerminalActivity(pane)`, so a flood of
   output costs one message per drawn frame. The pane re-arms the flag and collects title,
-  bell and OSC 52 events. A `jinn-pty-wait` thread waits for the exit.
+  bell and OSC 52 events. A `hefest-pty-wait` thread waits for the exit.
 - **Keys.** `on_key` forwards every key to a focused terminal (`PaneKind::captures_keys`)
   except the reserved ones (`reserved_in_terminals` in `app/update/keys.rs`), which go through the
   keymap as usual.
@@ -291,9 +291,9 @@ A worked example, `ctrl+] v`:
 - **Claude Code's arguments:** `--resume <id>` (a restored or restarted agent),
   `--model`, `--permission-mode`, `--settings <run dir>/hooks.json`, `--mcp-config` (the
   brain's server) and `--append-system-prompt` (how to use the brain). The environment
-  names the pane's events file: `JINN_AGENT_EVENTS=<state>/agents/<pid>/<pane>.jsonl`.
-- **Status from hooks.** The hook settings run `"<jinn>" hook` on SessionStart,
-  UserPromptSubmit, PreToolUse, Notification, Stop and SessionEnd. `jinn hook` reads the
+  names the pane's events file: `HEFEST_AGENT_EVENTS=<state>/agents/<pid>/<pane>.jsonl`.
+- **Status from hooks.** The hook settings run `"<hefest>" hook` on SessionStart,
+  UserPromptSubmit, PreToolUse, Notification, Stop and SessionEnd. `hefest hook` reads the
   event on stdin, keeps the few fields status needs, appends one line to the events file,
   prints nothing and always exits 0. The app reads new whole lines every 250 ms
   (`poll_agents`, a run-loop deadline) and maps them with the pure `hook_status`:
@@ -305,7 +305,7 @@ A worked example, `ctrl+] v`:
 - **Alerts.** `Action::AgentStatus` updates the record in the reducer; a "needs you" or
   "done" in a pane without focus clears `seen`, sets a status-bar message naming the pane
   key and returns `Effect::Notify`, which the app turns into BEL + OSC 9 on the outer
-  terminal (`jinn_sys::terminal::notify`). Focusing the pane marks it seen.
+  terminal (`hefest_sys::terminal::notify`). Focusing the pane marks it seen.
 - **Attach.** `Pane::attachment()` gives the selection and where it is; the app formats a
   file selection as `@path#Lx-y` (Claude Code reads it) and pastes it into the tab's agent.
 - **Restore.** Layout snapshots keep `(pane, AgentSaved { program, name, session })`;
@@ -326,8 +326,8 @@ A worked example, `ctrl+] v`:
    ├─ agents: hook events read every 250 ms on the UI thread (small appends)
    └─ brain: indexing + embedding on a low-priority bounded worker pool
  blocking pool (spawn_blocking): file I/O, scans, searches, gix operations, tantivy commits
- dedicated threads: jinn-syntax (tree-sitter parses), jinn-git (index writes, in order), notify's watcher + debouncer,
-   per terminal: jinn-pty-read (parse output) and jinn-pty-wait (exit status),
+ dedicated threads: hefest-syntax (tree-sitter parses), hefest-git (index writes, in order), notify's watcher + debouncer,
+   per terminal: hefest-pty-read (parse output) and hefest-pty-wait (exit status),
    nucleo's matcher pool (only while the finder is open), crossterm's input reader
 ```
 
@@ -345,34 +345,34 @@ A worked example, `ctrl+] v`:
 
 ## 7. Platform abstraction
 
-`jinn-sys` hides OS differences behind small, tested functions:
+`hefest-sys` hides OS differences behind small, tested functions:
 
 | Concern            | Windows                                       | macOS / Linux                                     |
 |--------------------|-----------------------------------------------|---------------------------------------------------|
-| Config dir         | `%APPDATA%\jinn`                             | `$XDG_CONFIG_HOME/jinn` or `~/.config/jinn`     |
-| Data dir           | `%LOCALAPPDATA%\jinn\data`                    | `$XDG_DATA_HOME/jinn` or `~/.local/share/jinn`  |
-| State / logs       | `%LOCALAPPDATA%\jinn\state\logs`             | `<state>/logs`; state = `$XDG_STATE_HOME/jinn` or `~/.local/state/jinn` |
+| Config dir         | `%APPDATA%\hefest`                             | `$XDG_CONFIG_HOME/hefest` or `~/.config/hefest`     |
+| Data dir           | `%LOCALAPPDATA%\hefest\data`                    | `$XDG_DATA_HOME/hefest` or `~/.local/share/hefest`  |
+| State / logs       | `%LOCALAPPDATA%\hefest\state\logs`             | `<state>/logs`; state = `$XDG_STATE_HOME/hefest` or `~/.local/state/hefest` |
 | Key events         | drop `Release`, AltGr handling                | press/repeat only                                 |
 | PTY           | ConPTY                                        | openpty                                           |
 | Process trees | Job Objects (kill on close)                   | process groups                                    |
 | Capabilities       | `WT_SESSION` ⇒ Windows Terminal; conhost fallback | `COLORTERM`, `TERM`                           |
 
-The `JINN_CONFIG_DIR`, `JINN_DATA_DIR` and `JINN_STATE_DIR` environment variables override
+The `HEFEST_CONFIG_DIR`, `HEFEST_DATA_DIR` and `HEFEST_STATE_DIR` environment variables override
 every location (used by tests and portable installs). Known gaps are tracked in
 [PLATFORM_NOTES.md](PLATFORM_NOTES.md).
 
 ## 8. Configuration
 
-`config.yaml` in the config dir (`jinn --print-default-config` prints the commented
+`config.yaml` in the config dir (`hefest --print-default-config` prints the commented
 template). Every key has a default, so a missing or empty file is valid; unknown keys
 become a warning in the status bar, and a broken file falls back to the defaults with a
-warning. The schema is `jinn_core::config::Config`: `ui`, `keymap`, `terminal`, `agents`,
+warning. The schema is `hefest_core::config::Config`: `ui`, `keymap`, `terminal`, `agents`,
 `brain` and `setup`.
 
 ### Setup
 
 `setup:` says what a folder opens with: tabs, how their panes split, and what runs in
-each. A folder's own `.jinn.yaml` (only `setup:`) wins over the one in `config.yaml`.
+each. A folder's own `.hefest.yaml` (only `setup:`) wins over the one in `config.yaml`.
 
 ```yaml
 setup:
@@ -395,9 +395,9 @@ setup:
 How it flows:
 
 1. On opening a folder the app reads its saved layout from the database. Only if there is
-   none does it look for a setup (`app/session.rs`: `.jinn.yaml`, else `config.yaml`).
+   none does it look for a setup (`app/session.rs`: `.hefest.yaml`, else `config.yaml`).
    `Setup: open` in the palette applies it on demand.
-2. `Setup::layout(root)` (pure, in `jinn-core`) turns it into a `LayoutSnapshot`: pane ids
+2. `Setup::layout(root)` (pure, in `hefest-core`) turns it into a `LayoutSnapshot`: pane ids
    from 1, nested splits as `Node::Split`s with ratios from `size`, editor paths under the
    folder, shells, `run` commands, agents named `claude 1`, `claude 2`, …. Mistakes are
    errors that name the tab and the problem.
@@ -407,7 +407,7 @@ How it flows:
 
 ## 9. Persistence
 
-`jinn-store`: SQLite (`rusqlite`, bundled, WAL mode) at `<data dir>/jinn.db`, migrated by
+`hefest-store`: SQLite (`rusqlite`, bundled, WAL mode) at `<data dir>/hefest.db`, migrated by
 `PRAGMA user_version`. One record per folder: its `LayoutSnapshot` as JSON (tabs, splits,
 editors, terminal shells and commands, agents with their Claude conversation ids) and the
 branch. It is saved on the blocking pool when the snapshot changes (checked every 5 s) and
@@ -418,8 +418,8 @@ schema unused: migrations are never edited.
 ## 10. Second brain
 
 - **Source of truth:** Markdown files with YAML front-matter.
-  - `repo` scope: `.jinn/brain/<type>/<slug>.md`, committed with the code.
-  - `global` scope: `~/.jinn/brain/` (`JINN_BRAIN_DIR` overrides).
+  - `repo` scope: `.hefest/brain/<type>/<slug>.md`, committed with the code.
+  - `global` scope: `~/.hefest/brain/` (`HEFEST_BRAIN_DIR` overrides).
 - **Front-matter:** `id`, `type`, `scope`, `tags`, `confidence`, `author`, `created`,
   `updated`, `source`, `links`, `review_by`, `expires`.
 - **Derived index** (always rebuildable):
@@ -435,10 +435,10 @@ schema unused: migrations are never edited.
 As built:
 
 - A project brain exists only once created ("Brain: create a brain for this folder",
-  `store::create_project_brain`): `.jinn/brain/README.md`, a `jinn-brain` stdio server
+  `store::create_project_brain`): `.hefest/brain/README.md`, a `hefest-brain` stdio server
   merged into `.mcp.json` (invalid JSON is refused, not overwritten) and a marked "Project
   brain" section appended once to `CLAUDE.md`. So Claude Code started in the folder, in
-  Jinn or not, has the tools and knows when to use them.
+  Hefest or not, has the tools and knows when to use them.
 - The old inbox (`<global>/inbox/<project>/`) is still read and shown in the brain pane for
   proposals made before; nothing new goes there.
 - `Brain` is an immutable index of the project and global notes: a tantivy index in memory
@@ -453,5 +453,5 @@ As built:
 - Vectors: `Embedder` trait. `HashEmbedder` (default) hashes stemmed words and word pairs
   into 512 dimensions; `FastEmbedder` (feature `fastembed`) runs all-MiniLM-L6-v2 locally.
   Vectors are compared brute force (no vector database).
-- `jinn mcp` is the same binary: newline-delimited JSON-RPC 2.0 on stdio (`initialize`,
+- `hefest mcp` is the same binary: newline-delimited JSON-RPC 2.0 on stdio (`initialize`,
   `tools/list`, `tools/call`, `ping`), re-reading notes at most every 3 s.

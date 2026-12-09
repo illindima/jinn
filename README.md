@@ -1,4 +1,4 @@
-# Jinn
+# Hefest
 
 **A terminal cockpit for coding agents.** Run many Claude Code and Copilot CLI sessions side
 by side, see at a glance which one is working, which is done and which needs you, and review
@@ -16,11 +16,16 @@ written in Rust, for Windows, macOS and Linux.
 ╰─────────────────────┴─────────────────╯
 ```
 
+*Hefest* (Гефест) is Hephaestus, the Greek god of the forge, as he is spelled in Ukrainian.
+In the *Iliad* he works with golden helpers who think, speak and know their craft, and
+with tripods that go where they are needed on their own: the first AI agents, in a myth
+from almost three thousand years ago.
+
 ## Why
 
 Agents write code fast; the work moves to **supervising** them: noticing when one is
 stuck on a permission prompt, reading its diff, keeping the next one from repeating a
-mistake. Jinn is built for that, not for writing code by vibes:
+mistake. Hefest is built for that, not for writing code by vibes:
 
 - **The real CLIs, many at once.** Agents are Claude Code / Copilot CLI themselves in
   panes, with their full interface. Nothing is reimplemented or proxied.
@@ -32,7 +37,7 @@ mistake. Jinn is built for that, not for writing code by vibes:
 - **A second brain.** Markdown notes (decisions, conventions, gotchas) that Claude Code
   searches before a task and adds to after it, per project and global, over MCP.
 - **Folders come back.** Tabs, splits, terminals and agents (with their conversations)
-  reopen as you left them, or as a folder's `.jinn.yaml` describes.
+  reopen as you left them, or as a folder's `.hefest.yaml` describes.
 - **Light.** One binary, ~0% CPU when idle, a full 200×60 frame drawn in about 0.3 ms.
 
 ## Install
@@ -40,50 +45,50 @@ mistake. Jinn is built for that, not for writing code by vibes:
 **macOS and Linux:**
 
 ```sh
-curl -fsSL https://github.com/illindima/jinn/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/illindima/hefest/releases/latest/download/install.sh | sh
 ```
 
 **Windows** (PowerShell):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -c "irm https://github.com/illindima/jinn/releases/latest/download/install.ps1 | iex"
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/illindima/hefest/releases/latest/download/install.ps1 | iex"
 ```
 
 The script picks the build for your system (macOS Apple silicon or Intel; Linux x86_64 or
-arm64, static, so any distribution; Windows x64), checks its SHA-256 and puts `jinn` in
-`~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\jinn`, added to your `PATH`).
-`JINN_VERSION=v0.1.0` installs a given release, `JINN_INSTALL_DIR` puts it elsewhere. Prefer to download by hand? Every archive and its checksum are on the
-[releases page](https://github.com/illindima/jinn/releases).
+arm64, static, so any distribution; Windows x64), checks its SHA-256 and puts `hefest` in
+`~/.local/bin` (Windows: `%LOCALAPPDATA%\Programs\hefest`, added to your `PATH`).
+`HEFEST_VERSION=v0.1.0` installs a given release, `HEFEST_INSTALL_DIR` puts it elsewhere. Prefer to download by hand? Every archive and its checksum are on the
+[releases page](https://github.com/illindima/hefest/releases).
 
 **From source** (Rust 1.85+):
 
 ```sh
-cargo install --git https://github.com/illindima/jinn jinn --locked
+cargo install --git https://github.com/illindima/hefest hefest --locked
 ```
 
-**Then:** Jinn needs `git` on `PATH`. For agents, install
+**Then:** Hefest needs `git` on `PATH`. For agents, install
 [Claude Code](https://claude.com/claude-code) (`claude`) and/or GitHub Copilot CLI
 (`npm install -g @github/copilot`). It is best in a terminal with the kitty keyboard
 protocol: kitty, Ghostty, WezTerm, Alacritty, iTerm2 (turn on "Report keys using CSI u"),
 Windows Terminal. Others work, with a few `ctrl+shift` keys replaced by leader twins (see
 [Keyboard support](#shortcuts)).
 
-**Update:** `jinn update` downloads the newest release, checks its SHA-256 and replaces the
-program in place (running copies keep working; restart them to use the new one). Jinn also
+**Update:** `hefest update` downloads the newest release, checks its SHA-256 and replaces the
+program in place (running copies keep working; restart them to use the new one). Hefest also
 looks for a new release once a day: when there is one, the status bar says so and the
-welcome screen offers **Update Jinn**, which runs `jinn update` in a terminal pane (palette:
-"Jinn: update"). That check is one request to github.com; turn it off with
+welcome screen offers **Update Hefest**, which runs `hefest update` in a terminal pane (palette:
+"Hefest: update"). That check is one request to github.com; turn it off with
 `ui.check_updates: false`. Running the install script again works too. A `cargo install`
 build updates with `cargo install` again.
 
-**Uninstall:** delete the `jinn` binary; settings are in the folders `jinn --print-paths`
-lists, and the global brain in `~/.jinn`.
+**Uninstall:** delete the `hefest` binary; settings are in the folders `hefest --print-paths`
+lists, and the global brain in `~/.hefest`.
 
 ## Quick start
 
 ```sh
-jinn ~/code/my-project    # opens the folder with its file tree
-jinn                      # the current folder, on the welcome screen
+hefest ~/code/my-project    # opens the folder with its file tree
+hefest                      # the current folder, on the welcome screen
 ```
 
 The welcome screen is a dashboard: pick a row with the arrows (or click it) and press
@@ -98,7 +103,7 @@ steps. The first five minutes:
    `s` stages, `c` writes the commit message (`ctrl+s` commits).
 4. **"Create a brain"** on the welcome screen (or in the palette, `ctrl+p`) gives this
    folder notes your agents use.
-5. **"Write a setup"** saves the tabs this folder should open with in `.jinn.yaml`.
+5. **"Write a setup"** saves the tabs this folder should open with in `.hefest.yaml`.
 
 `ctrl+p` finds any command by name, `F1` lists every key, `ctrl+q` quits.
 
@@ -151,7 +156,7 @@ A few rules, so keys can be guessed instead of memorized:
 | `ctrl+q` | Quit |
 
 **`cmd` on macOS.** In terminals with the kitty keyboard protocol (kitty, Ghostty, WezTerm,
-Alacritty; iTerm2 with "Report keys using CSI u") Jinn uses `cmd`: `cmd+p`, `cmd+o`,
+Alacritty; iTerm2 with "Report keys using CSI u") Hefest uses `cmd`: `cmd+p`, `cmd+o`,
 `cmd+s`, `cmd+shift+f`… plus `cmd+left/right` for line start/end, `cmd+up/down` for the file
 start/end, `option+left/right` by word and `cmd+backspace` to delete to the line start.
 `ctrl+]` and `ctrl+q` stay `ctrl`, because the terminal itself owns `cmd+]` (iTerm2's
@@ -166,12 +171,12 @@ double/triple click selects a word/line, `shift+click` extends, `alt+click` adds
 clicking a line number selects the line. One click opens a search result, or a file in the tree
 (the tree keeps focus, so you can keep browsing: `ctrl+]` and an arrow moves to the file); the palette and go-to-file lists are clickable too.
 
-**Keyboard support.** At start Jinn asks the terminal for the kitty keyboard protocol
+**Keyboard support.** At start Hefest asks the terminal for the kitty keyboard protocol
 (iTerm2 3.5+, kitty, Ghostty, WezTerm, Alacritty, foot, recent Konsole answer yes). With it
 every key is reported exactly: `ctrl+shift+b` is not `ctrl+b`, and Option/Alt is a
 modifier. Without it the home page shows a warning: `ctrl+shift+<letter>` then acts as
 `ctrl+<letter>`, so each of those has a leader twin (`ctrl+] T`, `F`, `O`, `G`). The leader
-`ctrl+]` and `F6` work either way. `JINN_KITTY_KEYBOARD=1/0`
+`ctrl+]` and `F6` work either way. `HEFEST_KITTY_KEYBOARD=1/0`
 skips the question.
 
 **Tabs** are three rows tall: each shows its number, the focused pane and a mark for every
@@ -223,7 +228,7 @@ switch to it. `ui.tabs: compact` (or a window under 20 rows) gives the one-line 
   fish on Unix; PowerShell 7, Windows PowerShell, cmd, Git Bash and every WSL distribution
   on Windows). Set the default with `terminal.shell: ...` in the config.
 - **The shell gets the keyboard.** `ctrl+e`, `ctrl+r`, `ctrl+p` and the rest go to the
-  program, `ctrl+w` (delete a word) and `alt` keys included. What stays with Jinn: the
+  program, `ctrl+w` (delete a word) and `alt` keys included. What stays with Hefest: the
   leader `ctrl+]` (twice sends a real `ctrl+]`), `ctrl+q`, `ctrl+pageup/pagedown`, `F6`,
   and anything with `cmd` or `ctrl+shift`.
 - **Scrollback** (10,000 lines): the mouse wheel or `shift+pageup/pagedown`; typing returns
@@ -234,7 +239,7 @@ switch to it. `ui.tabs: compact` (or a window under 20 rows) gives the one-line 
 - **Copy mode** (`ctrl+] [`): move with vim keys through the whole scrollback, `v` / `V`
   select, `y` copies, `/` and `?` search backwards / forwards, `n` / `N` repeat, `q` leaves.
 - When the program ends, the pane says so: `enter` starts it again, `esc` closes the pane.
-  Closing a terminal pane or quitting Jinn ends the whole process tree (child processes
+  Closing a terminal pane or quitting Hefest ends the whole process tree (child processes
   included).
 
 ### Agents
@@ -250,7 +255,7 @@ see at a glance which one is working, which is done and which is waiting for you
   doing: `Edit src/db.rs`, `Bash cargo test`), ⚑ needs you (a permission request or a
   question), ✓ done, ✕ exited. The status bar counts them (`● 2  ⚑ 1  ✓ 1`).
 - **Alerts:** when an agent you are not looking at finishes or needs you, the status bar
-  says which (`claude 2 needs you: permission for Bash (ctrl+] 3)`) and Jinn rings the outer
+  says which (`claude 2 needs you: permission for Bash (ctrl+] 3)`) and Hefest rings the outer
   terminal's bell and sends a desktop notification (OSC 9: iTerm2, kitty, WezTerm,
   Ghostty, Windows Terminal). `agents.notify: false` keeps it to the status bar.
 - **Overview** (`ctrl+shift+a`): every agent with its status, how long ago it changed
@@ -261,8 +266,8 @@ see at a glance which one is working, which is done and which is waiting for you
 - **They come back:** reopening the folder restarts its agents, and Claude Code continues
   each conversation (`claude --resume`). When an agent's program ends, `enter` starts it
   again.
-- How the status works: Jinn starts `claude` with hook settings (`--settings`) whose
-  hooks run `jinn hook`, which reports each event to Jinn. Your own Claude Code settings
+- How the status works: Hefest starts `claude` with hook settings (`--settings`) whose
+  hooks run `hefest hook`, which reports each event to Hefest. Your own Claude Code settings
   and hooks still apply. Copilot and custom agents get their status from terminal
   activity: output means working, quiet after work means done, a bell means it wants you.
 - Settings under `agents:`: `claude` / `copilot` (program paths), `model`,
@@ -272,7 +277,7 @@ see at a glance which one is working, which is done and which is waiting for you
 ### Reopening a folder
 
 What is open in a folder (tabs, splits, editors, terminals with their shells, agents with
-their conversations) is saved every few seconds and on quit, in `jinn.db` in the data
+their conversations) is saved every few seconds and on quit, in `hefest.db` in the data
 folder, and comes back when you open the folder again. There is nothing to manage.
 
 ### Second brain
@@ -280,15 +285,15 @@ folder, and comes back when you open the folder again. There is nothing to manag
 What you and your agents learned, kept as Markdown notes that Claude Code can search and
 add to.
 
-- **Two places.** The **global brain** in `~/.jinn/brain/` holds what applies everywhere
-  (`JINN_BRAIN_DIR` moves it). A **project brain** in `<folder>/.jinn/brain/` holds what
+- **Two places.** The **global brain** in `~/.hefest/brain/` holds what applies everywhere
+  (`HEFEST_BRAIN_DIR` moves it). A **project brain** in `<folder>/.hefest/brain/` holds what
   belongs to one project and is committed with the code. A folder has one only once you
   create it: "Brain: create a brain for this folder" in the palette.
-- **Creating a project brain tells Claude Code about it:** it adds a `jinn-brain` server
-  to the folder's `.mcp.json` (`jinn mcp --workspace .`) and a short "Project brain"
-  section to `CLAUDE.md`, so any Claude Code started there, inside Jinn or not, can use it.
+- **Creating a project brain tells Claude Code about it:** it adds a `hefest-brain` server
+  to the folder's `.mcp.json` (`hefest mcp --workspace .`) and a short "Project brain"
+  section to `CLAUDE.md`, so any Claude Code started there, inside Hefest or not, can use it.
   Existing files are merged, never replaced.
-- **Claude Code uses it.** Agents started in Jinn get the brain's MCP tools
+- **Claude Code uses it.** Agents started in Hefest get the brain's MCP tools
   (`brain_search`, `brain_read`, `brain_context`, `brain_capture`) and a line of
   instructions: look up relevant notes before a task, save what is worth keeping.
   Captures go to the project brain (or the global one, if the folder has none, or when
@@ -304,9 +309,9 @@ add to.
 - Notes that may be out of date are marked ⚠: past `review_by` or `expires`, linking to a
   file that is gone, or to a file changed since the commit a link names
   (`src/db.rs:40@3f2a1c9`).
-- **Any MCP client** can use it: `jinn mcp --workspace <folder>`. For agents without MCP,
+- **Any MCP client** can use it: `hefest mcp --workspace <folder>`. For agents without MCP,
   "Brain: copy the notes relevant here" puts them on the clipboard.
-- Similarity uses a fast hashing embedder; build with `--features jinn-brain/fastembed`
+- Similarity uses a fast hashing embedder; build with `--features hefest-brain/fastembed`
   for a local sentence-embedding model (downloaded on first use).
 
 ### Languages
@@ -321,7 +326,7 @@ recognized by extension and by name (`Makefile`, `Gemfile`, `.bashrc`, `PKGBUILD
 
 ### Git
 
-Jinn uses the `git` command for everything that writes or talks to a remote, so it needs
+Hefest uses the `git` command for everything that writes or talks to a remote, so it needs
 git on `PATH`; your credential helper and SSH agent work as usual.
 
 - **Source Control** (`ctrl+g`): changes grouped as Conflicts, Staged, Changes and
@@ -349,20 +354,20 @@ git on `PATH`; your credential helper and SSH agent work as usual.
 
 ## Configuration and setup
 
-Everything is in `config.yaml` (`jinn --print-paths` shows where; `%APPDATA%\jinn` on
-Windows, `~/.config/jinn` elsewhere): `ui`, `keymap`, `terminal`, `agents`, `brain` and
+Everything is in `config.yaml` (`hefest --print-paths` shows where; `%APPDATA%\hefest` on
+Windows, `~/.config/hefest` elsewhere): `ui`, `keymap`, `terminal`, `agents`, `brain` and
 `setup`. Every key is optional; unknown keys are reported in the status bar, not fatal.
 
 ```sh
-jinn --print-default-config > ~/.config/jinn/config.yaml   # the commented defaults, then edit
-jinn --print-paths
-jinn --startup-probe     # prints time to first frame
-JINN_LOG=debug jinn     # logs go to a file, never to the terminal
+hefest --print-default-config > ~/.config/hefest/config.yaml   # the commented defaults, then edit
+hefest --print-paths
+hefest --startup-probe     # prints time to first frame
+HEFEST_LOG=debug hefest     # logs go to a file, never to the terminal
 ```
 
 ### Setup
 
-Describe what a folder opens with the first time, in `.jinn.yaml` in the folder (commit it
+Describe what a folder opens with the first time, in `.hefest.yaml` in the folder (commit it
 for your team) or under `setup:` in `config.yaml` for every folder:
 
 ```yaml
@@ -404,18 +409,18 @@ macOS and Linux. Platform details and known gaps: [docs/PLATFORM_NOTES.md](docs/
 
 ## Development
 
-The code is an onion: `jinn-core`, `jinn-editor` and `jinn-diff` are the domain (no I/O),
-the adapters (`jinn-sys`, `jinn-fs`, `jinn-git`, `jinn-term`, `jinn-store`, `jinn-brain`)
-talk to the world in domain types, `jinn-ui` draws, and `jinn` wires it all together.
-`crates/jinn/tests/layers.rs` keeps it that way. Details in
+The code is an onion: `hefest-core`, `hefest-editor` and `hefest-diff` are the domain (no I/O),
+the adapters (`hefest-sys`, `hefest-fs`, `hefest-git`, `hefest-term`, `hefest-store`, `hefest-brain`)
+talk to the world in domain types, `hefest-ui` draws, and `hefest` wires it all together.
+`crates/hefest/tests/layers.rs` keeps it that way. Details in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```sh
 cargo test --workspace                              # unit, reducer, snapshot and loop tests
 cargo clippy --workspace --all-targets -- -D warnings
-cargo bench -p jinn-ui -p jinn-editor             # render and editor benchmarks
-cargo build --release && python3 -I scripts/pty_smoke.py target/release/jinn
-python3 -I scripts/keys_check.py target/release/jinn  # presses every default key, both encodings
+cargo bench -p hefest-ui -p hefest-editor             # render and editor benchmarks
+cargo build --release && python3 -I scripts/pty_smoke.py target/release/hefest
+python3 -I scripts/keys_check.py target/release/hefest  # presses every default key, both encodings
 cargo insta review                                  # after intentional UI changes
 ```
 

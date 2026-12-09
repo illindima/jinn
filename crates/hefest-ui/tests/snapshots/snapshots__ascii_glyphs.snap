@@ -1,0 +1,23 @@
+---
+source: crates/hefest-ui/tests/snapshots.rs
+assertion_line: 224
+expression: "h.draw(80, 18)"
+---
+" 1:Scratch 2 +1                                                          hefest "
+"+ 1 Welcome ----------------------- x -+# 2 Scratch 2 ===================== x =#"
+"|  H E F E S T                         || Empty pane                           |"
+"|  A terminal cockpit for coding agent || Editor, terminal and agent panes     |"
+"|  v0.0.0 - ctrl+] ? every shortcut    || will live here.                      |"
+"|                                      || Open the command palette with        |"
+"|  Start                               || ctrl+p.                              |"
+"|    New Claude Code agent  ctrl+] a   ||                                      |"
+"|    Agents overview        ctrl+] o   || Type something: unbound keys are     |"
+"|    Open a file            ctrl+] f   || routed to the focused pane.          |"
+"|    Find in files          ctrl+] F   ||                                      |"
+"|    File explorer          ctrl+] e   ||                                      |"
+"|    Terminal               ctrl+] t   ||                                      |"
+"|    Source control         ctrl+] g   ||                                      |"
+"|    Create a brain                    ||                                      |"
+"|    Write a setup                     ||                                      |"
+"+--------------------------------------+#======================================#"
+" NORMAL                       ctrl+p commands - ctrl+q quit - tab 1/1 - 2 panes "

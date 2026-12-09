@@ -1,0 +1,426 @@
+//! The `Pane` trait implemented by every window in the tiling layout, and the registry
+//! that owns pane objects.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use hefest_core::config::KeymapMode;
+use hefest_core::model::files::FileIndex;
+use hefest_core::model::find::{Hit, SearchQuery, SearchStats};
+use hefest_core::model::git::{BlameLine, Branch, Stash, Worktree};
+use hefest_core::model::git::{Commit, FileDiffView, PickedLine, Status};
+use hefest_core::{Action, AppState, Key, Mouse, PaneCommand, PaneId, PaneKind};
+use hefest_diff::{FilePatch, Mark};
+use hefest_editor::{Clipboard, DocId, Document, MemoryClipboard};
+use ratatui::buffer::Buffer;
+use ratatui::layout::{Position, Rect};
+
+use crate::panes::{
+    AgentsPane, BrainPane, DiffPane, EditorPane, FileTreePane, GitPane, HelpPane, LogPane,
+    ScratchPane, SearchPane, TerminalPane, WelcomePane,
+};
+use crate::theme::{Glyphs, Theme};
+
+/// What a pane did with an input.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PaneOutcome {
+    Consumed,
+    Ignored,
+    /// The pane wants the app to run an action (e.g. a button that opens the palette).
+    Action(Action),
+    /// The pane needs I/O or background work from the app.
+    Request(Request),
+}
+
+/// Work a pane asks the app to do. Panes never do I/O themselves.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Request {
+    Save(DocId),
+    /// Save, then close the pane (vim `:wq`).
+    SaveAndClose(DocId),
+    /// Run a project search; results arrive as [`PaneMsg::SearchHits`].
+    Search(SearchQuery),
+    CancelSearch,
+    Git(GitRequest),
+    /// Put text on the clipboard.
+    Copy(String),
+    /// Close this pane (`esc` in a view).
+    Close,
+    /// Start the terminal's program again (after it exited).
+    RestartTerminal,
+    /// The terminal's program rang the bell (agents: it wants you).
+    Bell,
+    Brain(crate::panes::BrainRequest),
+}
+
+/// Git work a pane asks for. Paths are repo-relative. The app runs these off the UI thread,
+/// one at a time, then refreshes the status.
+#[derive(Debug, Clone, PartialEq)]
+pub enum GitRequest {
+    Stage(Vec<String>),
+    Unstage(Vec<String>),
+    Discard(Vec<String>),
+    StageAll,
+    UnstageAll,
+    StageLines {
+        path: String,
+        lines: Vec<PickedLine>,
+    },
+    UnstageLines {
+        path: String,
+        lines: Vec<PickedLine>,
+    },
+    DiscardLines {
+        path: String,
+        lines: Vec<PickedLine>,
+    },
+    Commit {
+        message: String,
+        amend: bool,
+    },
+    /// The `HEAD` message, for amending (answered with [`PaneMsg::GitCompose`]).
+    LoadHeadMessage,
+    Switch {
+        name: String,
+        remote: bool,
+    },
+    DeleteBranch {
+        name: String,
+        force: bool,
+    },
+    StashPop(String),
+    StashApply(String),
+    StashDrop(String),
+    LoadRefs,
+    /// The next page of history (answered with [`PaneMsg::LogPage`]).
+    LoadLog {
+        skip: usize,
+        all: bool,
+    },
+    /// Writes a resolved conflicted file; stages it when nothing is left unresolved.
+    Resolve {
+        path: String,
+        text: String,
+        done: bool,
+    },
+    /// Blame annotations for an editor's file (answered with [`PaneMsg::Blame`]).
+    Blame(PathBuf),
+    Command(hefest_core::GitCommand),
+}
+
+/// Gutter change marks: 0-based line ranges of the document and their kind.
+pub type LineMarks = Arc<Vec<(std::ops::Range<u32>, Mark)>>;
+
+/// A repository's status and where its work tree is (to open files by absolute path).
+#[derive(Debug, Clone, PartialEq)]
+pub struct GitInfo {
+    pub workdir: PathBuf,
+    pub status: Arc<Status>,
+}
+
+impl GitInfo {
+    pub fn abs(&self, rel: &str) -> PathBuf {
+        rel.split('/').fold(self.workdir.clone(), |p, c| p.join(c))
+    }
+}
+
+/// What a diff pane shows.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DiffContent {
+    File(FileDiffView),
+    Commit {
+        oid: String,
+        message: String,
+        files: Vec<FilePatch>,
+    },
+    Conflicts {
+        path: String,
+        text: String,
+    },
+    Error(String),
+}
+
+/// Context sent to an agent from a pane (see [`Pane::attachment`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Attachment {
+    pub path: Option<std::path::PathBuf>,
+    /// First and last line (0-based) of `text`, or the cursor line without text.
+    pub lines: Option<(usize, usize)>,
+    pub text: Option<String>,
+}
+
+/// Data the app delivers to a pane.
+#[derive(Debug)]
+pub enum PaneMsg {
+    /// A started terminal for a terminal pane.
+    Terminal(Box<hefest_term::Terminal>),
+    TerminalFailed(String),
+    /// The terminal has new output or events.
+    TerminalActivity,
+    /// Brain pane: every note (inbox included), why some may be out of date, and an error
+    /// loading them.
+    Brain {
+        notes: Vec<hefest_core::model::note::Note>,
+        stale: std::collections::HashMap<String, Vec<String>>,
+        error: Option<String>,
+    },
+    /// Brain pane: retrieval results for `query`: (id, why).
+    BrainHits {
+        query: String,
+        hits: Vec<(String, Vec<String>)>,
+    },
+    /// The document the editor shows (shared between editors of the same file).
+    Doc {
+        doc: Rc<RefCell<Document>>,
+        line: Option<usize>,
+        /// Char column on `line` (0 = line start).
+        col: usize,
+    },
+    LoadFailed {
+        path: PathBuf,
+        error: String,
+    },
+    /// The workspace file index changed.
+    Index(Arc<FileIndex>),
+    /// A search started; later messages carry this generation.
+    SearchStarted(u64),
+    SearchHits(u64, Vec<Hit>),
+    SearchDone(u64, Result<SearchStats, String>),
+    /// Results found elsewhere (the Find in Files popup), kept in the Find window.
+    ShowResults {
+        query: SearchQuery,
+        hits: Vec<Hit>,
+    },
+    /// New repository status; `None` when the workspace is not in a git repository.
+    GitStatus(Option<GitInfo>),
+    GitRefs {
+        branches: Vec<Branch>,
+        stashes: Vec<Stash>,
+        worktrees: Vec<Worktree>,
+    },
+    /// Open the commit message box (prefilled when amending).
+    GitCompose {
+        amend: bool,
+        message: String,
+    },
+    GitShowBranches,
+    /// A git operation finished (successfully or not): clears "working" state.
+    GitDone,
+    /// A commit went through: the message box closes.
+    GitCommitted,
+    Diff {
+        workdir: PathBuf,
+        content: DiffContent,
+    },
+    LogPage {
+        skip: usize,
+        commits: Vec<Commit>,
+        /// No more history after this page.
+        end: bool,
+    },
+    /// Gutter change marks for the editor's document at `version` (0-based new lines).
+    Marks {
+        version: u64,
+        marks: LineMarks,
+    },
+    Blame(Option<Arc<Vec<BlameLine>>>),
+}
+
+/// Extra status-bar information from the focused pane.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PaneStatus {
+    /// Replaces the NORMAL badge (e.g. vim INSERT).
+    pub mode: Option<String>,
+    /// Shown on the right (e.g. `Ln 3, Col 7 · UTF-8 · LF · rust`).
+    pub info: String,
+}
+
+/// Everything a pane may read while rendering.
+#[derive(Debug, Clone, Copy)]
+pub struct RenderCtx<'a> {
+    pub focused: bool,
+    pub theme: &'a Theme,
+    pub glyphs: &'a Glyphs,
+    pub state: &'a AppState,
+}
+
+/// The clipboard shared by all panes. The app installs the system clipboard; tests and
+/// headless runs use an in-memory one.
+#[derive(Clone)]
+pub struct SharedClipboard(pub Rc<RefCell<Box<dyn Clipboard>>>);
+
+impl SharedClipboard {
+    pub fn new(clipboard: Box<dyn Clipboard>) -> Self {
+        Self(Rc::new(RefCell::new(clipboard)))
+    }
+}
+
+impl Default for SharedClipboard {
+    fn default() -> Self {
+        Self::new(Box::new(MemoryClipboard::default()))
+    }
+}
+
+impl std::fmt::Debug for SharedClipboard {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SharedClipboard")
+    }
+}
+
+pub trait Pane: std::fmt::Debug {
+    fn kind(&self) -> PaneKind;
+
+    fn title(&self) -> String {
+        self.kind().title().to_string()
+    }
+
+    /// Renders into `area`, which is already inside the pane's border. Must only touch
+    /// cells inside `area` and should do work proportional to the visible size only.
+    fn render(&mut self, area: Rect, buf: &mut Buffer, ctx: &RenderCtx<'_>);
+
+    fn handle_key(&mut self, _key: Key) -> PaneOutcome {
+        PaneOutcome::Ignored
+    }
+
+    fn handle_paste(&mut self, _text: &str) -> PaneOutcome {
+        PaneOutcome::Ignored
+    }
+
+    /// A mouse event at absolute screen coordinates. `clicks` counts rapid presses on the
+    /// same cell (1 single, 2 double, 3 triple). The pane compares the position with the
+    /// area it last rendered into.
+    fn handle_mouse(&mut self, _mouse: Mouse, _clicks: u8) -> PaneOutcome {
+        PaneOutcome::Ignored
+    }
+
+    fn on_message(&mut self, _msg: PaneMsg) -> PaneOutcome {
+        PaneOutcome::Ignored
+    }
+
+    fn command(&mut self, _cmd: PaneCommand) -> PaneOutcome {
+        PaneOutcome::Ignored
+    }
+
+    /// Where the terminal cursor goes when this pane has focus (absolute, from the last
+    /// render).
+    fn cursor(&self) -> Option<Position> {
+        None
+    }
+
+    fn status(&self) -> Option<PaneStatus> {
+        None
+    }
+
+    /// The document shown, for editor panes.
+    fn doc(&self) -> Option<&Rc<RefCell<Document>>> {
+        None
+    }
+
+    /// What a search started from this pane looks for: the selection or the word under
+    /// the cursor (`word_only`: just the word, for usages).
+    fn search_seed(&self, _word_only: bool) -> Option<String> {
+        None
+    }
+
+    /// What `agent.attach` sends from this pane: the selection, and where it is.
+    /// A terminal whose program ended.
+    fn exited(&self) -> bool {
+        false
+    }
+
+    fn attachment(&self) -> Option<Attachment> {
+        None
+    }
+
+    /// The file and 0-based line and column of the cursor, for editor panes.
+    fn location(&self) -> Option<(std::path::PathBuf, usize, usize)> {
+        None
+    }
+}
+
+/// Owns all live pane objects, keyed by id. Kept in sync with `AppState::panes` by the app
+/// through `SpawnPane` / `DropPane` effects.
+#[derive(Debug, Default)]
+pub struct Panes {
+    map: HashMap<PaneId, Box<dyn Pane>>,
+    vim: bool,
+    copy_on_select: bool,
+    clipboard: SharedClipboard,
+}
+
+impl Panes {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Creates pane objects for every pane in `state` (used at startup and in tests).
+    pub fn from_state(state: &AppState) -> Self {
+        let mut panes = Self {
+            vim: state.config.keymap.mode == KeymapMode::Vim,
+            copy_on_select: state.config.terminal.copy_on_select.0,
+            ..Self::default()
+        };
+        for (id, kind) in &state.panes {
+            panes.spawn(*id, *kind);
+        }
+        panes
+    }
+
+    pub fn set_clipboard(&mut self, clipboard: SharedClipboard) {
+        self.clipboard = clipboard;
+    }
+
+    fn create(&self, kind: PaneKind, id: PaneId) -> Box<dyn Pane> {
+        match kind {
+            PaneKind::Welcome => Box::new(WelcomePane::new()),
+            PaneKind::Help => Box::new(HelpPane::new()),
+            PaneKind::Scratch => Box::new(ScratchPane::new(id)),
+            PaneKind::Editor => Box::new(EditorPane::new(self.vim, self.clipboard.clone())),
+            PaneKind::FileTree => Box::new(FileTreePane::new()),
+            PaneKind::Search => Box::new(SearchPane::new()),
+            PaneKind::Git => Box::new(GitPane::new()),
+            PaneKind::Diff => Box::new(DiffPane::new()),
+            PaneKind::Log => Box::new(LogPane::new()),
+            PaneKind::Terminal => Box::new(TerminalPane::new(self.copy_on_select)),
+            PaneKind::Agent => Box::new(TerminalPane::agent(self.copy_on_select)),
+            PaneKind::Agents => Box::new(AgentsPane::new()),
+            PaneKind::Brain => Box::new(BrainPane::new()),
+        }
+    }
+
+    pub fn spawn(&mut self, id: PaneId, kind: PaneKind) {
+        let pane = self.create(kind, id);
+        self.map.insert(id, pane);
+    }
+
+    pub fn drop_pane(&mut self, id: PaneId) {
+        self.map.remove(&id);
+    }
+
+    pub fn get(&self, id: PaneId) -> Option<&dyn Pane> {
+        self.map.get(&id).map(|p| p.as_ref())
+    }
+
+    pub fn get_mut(&mut self, id: PaneId) -> Option<&mut (dyn Pane + 'static)> {
+        self.map.get_mut(&id).map(|p| p.as_mut())
+    }
+
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = (PaneId, &mut (dyn Pane + 'static))> {
+        self.map.iter_mut().map(|(id, p)| (*id, p.as_mut()))
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (PaneId, &dyn Pane)> {
+        self.map.iter().map(|(id, p)| (*id, p.as_ref()))
+    }
+
+    pub fn len(&self) -> usize {
+        self.map.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.map.is_empty()
+    }
+}

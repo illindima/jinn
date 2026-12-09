@@ -1,19 +1,19 @@
 #!/bin/sh
-# Installs Jinn on macOS or Linux from its GitHub releases.
+# Installs Hefest on macOS or Linux from its GitHub releases.
 #
-#   curl -fsSL https://github.com/illindima/jinn/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/illindima/hefest/releases/latest/download/install.sh | sh
 #
 # Settings (environment variables):
-#   JINN_VERSION      a release tag such as v0.2.0 (default: the latest release)
-#   JINN_INSTALL_DIR  where the `jinn` binary goes (default: ~/.local/bin)
-#   JINN_DOWNLOAD_URL where the archives are (default: the release on GitHub)
+#   HEFEST_VERSION      a release tag such as v0.2.0 (default: the latest release)
+#   HEFEST_INSTALL_DIR  where the `hefest` binary goes (default: ~/.local/bin)
+#   HEFEST_DOWNLOAD_URL where the archives are (default: the release on GitHub)
 set -eu
 
-REPO="illindima/jinn"
+REPO="illindima/hefest"
 
-say() { printf 'jinn: %s\n' "$*"; }
+say() { printf 'hefest: %s\n' "$*"; }
 fail() {
-	printf 'jinn: error: %s\n' "$*" >&2
+	printf 'hefest: error: %s\n' "$*" >&2
 	exit 1
 }
 
@@ -24,7 +24,7 @@ target() {
 	case "$arch" in
 	x86_64 | amd64) arch=x86_64 ;;
 	arm64 | aarch64) arch=aarch64 ;;
-	*) fail "no build for the $arch processor; build from source: cargo install --git https://github.com/$REPO jinn" ;;
+	*) fail "no build for the $arch processor; build from source: cargo install --git https://github.com/$REPO hefest" ;;
 	esac
 	case "$os" in
 	Darwin)
@@ -61,15 +61,15 @@ sha256() {
 
 main() {
 	target=$(target)
-	if [ -n "${JINN_DOWNLOAD_URL:-}" ]; then
-		base=$JINN_DOWNLOAD_URL
-	elif [ -n "${JINN_VERSION:-}" ]; then
-		base="https://github.com/$REPO/releases/download/$JINN_VERSION"
+	if [ -n "${HEFEST_DOWNLOAD_URL:-}" ]; then
+		base=$HEFEST_DOWNLOAD_URL
+	elif [ -n "${HEFEST_VERSION:-}" ]; then
+		base="https://github.com/$REPO/releases/download/$HEFEST_VERSION"
 	else
 		base="https://github.com/$REPO/releases/latest/download"
 	fi
-	dir=${JINN_INSTALL_DIR:-"$HOME/.local/bin"}
-	archive="jinn-$target.tar.gz"
+	dir=${HEFEST_INSTALL_DIR:-"$HOME/.local/bin"}
+	archive="hefest-$target.tar.gz"
 
 	tmp=$(mktemp -d)
 	trap 'rm -rf "$tmp"' EXIT INT TERM
@@ -83,14 +83,14 @@ main() {
 
 	tar -xzf "$tmp/$archive" -C "$tmp"
 	mkdir -p "$dir"
-	# Replace by renaming, so a running jinn keeps working.
-	cp "$tmp/jinn-$target/jinn" "$dir/.jinn.new"
-	chmod 755 "$dir/.jinn.new"
-	mv -f "$dir/.jinn.new" "$dir/jinn"
+	# Replace by renaming, so a running hefest keeps working.
+	cp "$tmp/hefest-$target/hefest" "$dir/.hefest.new"
+	chmod 755 "$dir/.hefest.new"
+	mv -f "$dir/.hefest.new" "$dir/hefest"
 
-	say "installed $("$dir/jinn" --version 2>/dev/null || echo jinn) to $dir/jinn"
+	say "installed $("$dir/hefest" --version 2>/dev/null || echo hefest) to $dir/hefest"
 	case ":$PATH:" in
-	*":$dir:"*) say "run: jinn" ;;
+	*":$dir:"*) say "run: hefest" ;;
 	*)
 		say "$dir is not on your PATH. Add it, e.g. for zsh:"
 		say "  echo 'export PATH=\"$dir:\$PATH\"' >> ~/.zshrc && exec zsh"

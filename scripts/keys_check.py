@@ -1,29 +1,29 @@
 #!/usr/bin/env python3
-"""Presses every default key binding in the real `jinn` binary and checks it ran.
+"""Presses every default key binding in the real `hefest` binary and checks it ran.
 
-Every binding in DEFAULT_BINDINGS (crates/jinn-core/src/keymap.rs) is sent as the bytes a
+Every binding in DEFAULT_BINDINGS (crates/hefest-core/src/keymap.rs) is sent as the bytes a
 terminal really sends, in both keyboard encodings:
 
   * legacy: what every terminal sends (ctrl+] is byte 0x1d, arrows are ESC [ C, ...);
   * kitty:  the kitty keyboard protocol (CSI u), as kitty, Ghostty, WezTerm and iTerm2 send.
 
-Each press runs in a fresh Jinn (so one command cannot hide the next), from two places:
+Each press runs in a fresh Hefest (so one command cannot hide the next), from two places:
 
   * a normal pane (the welcome pane): every key must run its command;
-  * a terminal pane: the leader and the keys Jinn keeps (ctrl+q, ctrl+shift+..., F6,
+  * a terminal pane: the leader and the keys Hefest keeps (ctrl+q, ctrl+shift+..., F6,
     ctrl+pageup/pagedown) must run; the rest belong to the program in the pane (a shell,
     Claude Code), and the table says so.
 
-Jinn logs each command a key runs (JINN_LOG=jinn_keys=debug); this reads that log.
+Hefest logs each command a key runs (HEFEST_LOG=hefest_keys=debug); this reads that log.
 `ctrl+shift+<letter>` cannot be told from `ctrl+<letter>` in the legacy encoding: those
 are only checked with kitty, and the unit test
 `every_default_binding_works_and_each_command_has_a_key_any_terminal_sends` makes sure each
 such command also has a leader key.
 
-Fake `claude` and `copilot` programs are put first on PATH; HOME and every Jinn folder
+Fake `claude` and `copilot` programs are put first on PATH; HOME and every Hefest folder
 point into a temporary directory.
 
-Usage: python3 -I scripts/keys_check.py target/release/jinn [filter]
+Usage: python3 -I scripts/keys_check.py target/release/hefest [filter]
 """
 
 import concurrent.futures
@@ -42,9 +42,9 @@ import termios
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-KEYMAP = os.path.join(ROOT, "crates", "jinn-core", "src", "app", "keymap.rs")
+KEYMAP = os.path.join(ROOT, "crates", "hefest-core", "src", "app", "keymap.rs")
 
-# Keys Jinn keeps while a terminal pane has focus (see `reserved_in_terminals`).
+# Keys Hefest keeps while a terminal pane has focus (see `reserved_in_terminals`).
 def reserved_in_terminal(first: dict) -> bool:
     m, code = first["mods"], first["code"]
     if "cmd" in m:
@@ -145,9 +145,9 @@ def encode(key: dict, kitty: bool):
     return b"\x1b" + b if "alt" in m else b
 
 
-class Jinn:
+class Hefest:
     def __init__(self, binary: str, kitty: bool, fakebin: str):
-        self.root = tempfile.mkdtemp(prefix="jinn-keys-")
+        self.root = tempfile.mkdtemp(prefix="hefest-keys-")
         ws = os.path.join(self.root, "ws")
         os.makedirs(os.path.join(ws, "src"))
         os.makedirs(os.path.join(self.root, "cfg"), exist_ok=True)
@@ -160,13 +160,13 @@ class Jinn:
             HOME=self.root,
             PATH=fakebin + os.pathsep + os.environ.get("PATH", ""),
             TERM="xterm-256color",
-            JINN_KITTY_KEYBOARD="1" if kitty else "0",
-            JINN_CLIPBOARD="memory",
-            JINN_LOG="jinn_keys=debug",
-            JINN_CONFIG_DIR=os.path.join(self.root, "cfg"),
-            JINN_DATA_DIR=os.path.join(self.root, "data"),
-            JINN_STATE_DIR=os.path.join(self.root, "state"),
-            JINN_BRAIN_DIR=os.path.join(self.root, "brain"),
+            HEFEST_KITTY_KEYBOARD="1" if kitty else "0",
+            HEFEST_CLIPBOARD="memory",
+            HEFEST_LOG="hefest_keys=debug",
+            HEFEST_CONFIG_DIR=os.path.join(self.root, "cfg"),
+            HEFEST_DATA_DIR=os.path.join(self.root, "data"),
+            HEFEST_STATE_DIR=os.path.join(self.root, "state"),
+            HEFEST_BRAIN_DIR=os.path.join(self.root, "brain"),
             SHELL="/bin/sh",
         )
         for k in ("TERM_PROGRAM", "KITTY_WINDOW_ID"):
@@ -209,7 +209,7 @@ class Jinn:
         else:
             os.kill(self.pid, signal.SIGKILL)
             os.waitpid(self.pid, 0)
-        logs = glob.glob(os.path.join(self.root, "state", "logs", "jinn*"))
+        logs = glob.glob(os.path.join(self.root, "state", "logs", "hefest*"))
         text = "".join(open(p, encoding="utf-8", errors="replace").read() for p in logs)
         shutil.rmtree(self.root, ignore_errors=True)
         return text
@@ -220,7 +220,7 @@ def run(binary, fakebin, seq, cmd, kitty, from_terminal):
     data = [encode(k, kitty) for k in keys]
     if any(d is None for d in data):
         return (seq, cmd, kitty, from_terminal, "n/a", "")
-    f = Jinn(binary, kitty, fakebin)
+    f = Hefest(binary, kitty, fakebin)
     f.pump(1.2)
     if from_terminal:
         f.send(b"\x1dt", 1.0)  # ctrl+] t: a terminal pane, focused
@@ -228,7 +228,7 @@ def run(binary, fakebin, seq, cmd, kitty, from_terminal):
         f.send(d, 0.2)
     f.pump(0.4)
     log = f.quit()
-    ran = re.findall(r"jinn_keys: (.+?) ran ([\w.]+)", log)
+    ran = re.findall(r"hefest_keys: (.+?) ran ([\w.]+)", log)
     # The setup key (ctrl+] t) and the closing ctrl+q are logged too: look past them.
     if from_terminal and ran and ran[0][1] == "terminal.new":
         ran = ran[1:]
@@ -242,7 +242,7 @@ def run(binary, fakebin, seq, cmd, kitty, from_terminal):
 def main() -> int:
     binary = os.path.abspath(sys.argv[1])
     only = sys.argv[2] if len(sys.argv) > 2 else ""
-    fakebin = tempfile.mkdtemp(prefix="jinn-keys-bin-")
+    fakebin = tempfile.mkdtemp(prefix="hefest-keys-bin-")
     for name in ("claude", "copilot"):
         p = os.path.join(fakebin, name)
         with open(p, "w") as f:

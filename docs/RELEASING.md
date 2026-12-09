@@ -1,20 +1,20 @@
-# Releasing Jinn
+# Releasing Hefest
 
 A release is a git tag. Pushing `vX.Y.Z` runs `.github/workflows/release.yml`, which builds
 every platform, then publishes a GitHub release with:
 
 | File | For |
 |---|---|
-| `jinn-x86_64-unknown-linux-musl.tar.gz` | Linux x86_64 (static: any distribution) |
-| `jinn-aarch64-unknown-linux-musl.tar.gz` | Linux arm64 (static) |
-| `jinn-aarch64-apple-darwin.tar.gz` | macOS, Apple silicon |
-| `jinn-x86_64-apple-darwin.tar.gz` | macOS, Intel |
-| `jinn-x86_64-pc-windows-msvc.zip` | Windows x64 (and Windows on Arm, emulated) |
+| `hefest-x86_64-unknown-linux-musl.tar.gz` | Linux x86_64 (static: any distribution) |
+| `hefest-aarch64-unknown-linux-musl.tar.gz` | Linux arm64 (static) |
+| `hefest-aarch64-apple-darwin.tar.gz` | macOS, Apple silicon |
+| `hefest-x86_64-apple-darwin.tar.gz` | macOS, Intel |
+| `hefest-x86_64-pc-windows-msvc.zip` | Windows x64 (and Windows on Arm, emulated) |
 | `*.sha256` | the checksum of each archive |
 | `install.sh`, `install.ps1` | the install scripts, as of this release |
 
-Each archive holds a `jinn-<target>/` folder with the binary and the README. The install
-scripts download `releases/latest/download/jinn-<target>.<ext>`, so the newest release is
+Each archive holds a `hefest-<target>/` folder with the binary and the README. The install
+scripts download `releases/latest/download/hefest-<target>.<ext>`, so the newest release is
 what users get.
 
 ## Steps
@@ -44,4 +44,4 @@ first real release.
   private one, remove that row from the matrix or use a paid runner.
 - Binaries are not code-signed. `curl` downloads are not quarantined on macOS, so the
   install script's binary runs as is; one downloaded with a browser needs
-  `xattr -d com.apple.quarantine jinn` first. Windows SmartScreen may ask once.
+  `xattr -d com.apple.quarantine hefest` first. Windows SmartScreen may ask once.

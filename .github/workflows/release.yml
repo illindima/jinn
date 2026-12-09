@@ -1,11 +1,12 @@
-# Builds Jinn for every platform and publishes a GitHub release.
+# Builds Hefest for every platform and publishes a GitHub release.
 #
 #   git tag v0.2.0 && git push origin v0.2.0    → builds, then a release with the archives,
 #                                                 their checksums and the install scripts
 #   Actions → Release → Run workflow            → builds only (a dry run, no release)
 #
-# Archives are named jinn-<target>.tar.gz (.zip on Windows) with jinn-<target>.<ext>.sha256
-# beside them; install.sh and install.ps1 download them from releases/latest.
+# Archives are named hefest-<target>.tar.gz (.zip on Windows) with hefest-<target>.<ext>.sha256
+# beside them; install.sh and install.ps1 download them from releases/latest. The same
+# program is also packed as jinn-<target> (binary `jinn`), for `jinn update` from 0.1.x.
 name: Release
 
 on:
@@ -55,43 +56,52 @@ jobs:
           # SQLite and the tree-sitter grammars are C, compiled for musl too.
           CC_x86_64_unknown_linux_musl: musl-gcc
           CC_aarch64_unknown_linux_musl: musl-gcc
-        run: cargo build --release --locked -p jinn --target ${{ matrix.target }}
+        run: cargo build --release --locked -p hefest --target ${{ matrix.target }}
 
       - name: Package
         shell: bash
         run: |
           set -euo pipefail
           target=${{ matrix.target }}
-          name=jinn-$target
-          mkdir -p dist "$name"
-          if [[ $target == *windows* ]]; then
-            cp "target/$target/release/jinn.exe" README.md "$name/"
-            archive=$name.zip
-            7z a "dist/$archive" "$name" > /dev/null
-          else
-            cp "target/$target/release/jinn" README.md "$name/"
-            archive=$name.tar.gz
-            tar -czf "dist/$archive" "$name"
-          fi
-          cd dist
-          if command -v sha256sum > /dev/null; then
-            sha256sum "$archive" > "$archive.sha256"
-          else
-            shasum -a 256 "$archive" > "$archive.sha256"
-          fi
-          cat "$archive.sha256"
+          mkdir -p dist
+          ext=""
+          [[ $target == *windows* ]] && ext=.exe
+          # hefest-<target>, and the same program as jinn-<target>/jinn: Jinn (the old name)
+          # 0.1.x updates itself from those. Drop the jinn archives once nobody runs 0.1.x.
+          for prog in hefest jinn; do
+            name=$prog-$target
+            mkdir -p "$name"
+            cp "target/$target/release/hefest$ext" "$name/$prog$ext"
+            cp README.md "$name/"
+            if [[ $target == *windows* ]]; then
+              archive=$name.zip
+              7z a "dist/$archive" "$name" > /dev/null
+            else
+              archive=$name.tar.gz
+              tar -czf "dist/$archive" "$name"
+            fi
+            (
+              cd dist
+              if command -v sha256sum > /dev/null; then
+                sha256sum "$archive" > "$archive.sha256"
+              else
+                shasum -a 256 "$archive" > "$archive.sha256"
+              fi
+              cat "$archive.sha256"
+            )
+          done
 
       - name: Smoke test
         if: "!contains(matrix.target, 'x86_64-apple')"
         shell: bash
         run: |
-          bin=target/${{ matrix.target }}/release/jinn
+          bin=target/${{ matrix.target }}/release/hefest
           [[ -f $bin.exe ]] && bin=$bin.exe
           "$bin" --version
 
       - uses: actions/upload-artifact@v4
         with:
-          name: jinn-${{ matrix.target }}
+          name: hefest-${{ matrix.target }}
           path: dist/*
           if-no-files-found: error
 
@@ -123,4 +133,4 @@ jobs:
           cp install.sh install.ps1 dist/
           ls -l dist
           gh release create "$GITHUB_REF_NAME" dist/* \
-            --title "Jinn $GITHUB_REF_NAME" --generate-notes
+            --title "Hefest $GITHUB_REF_NAME" --generate-notes

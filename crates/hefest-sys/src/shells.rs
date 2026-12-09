@@ -1,0 +1,196 @@
+//! Shells for terminal panes: the profiles available on this machine, and finding programs
+//! on `PATH` (with `PATHEXT` on Windows, so `.cmd` shims resolve).
+
+use std::path::{Path, PathBuf};
+
+/// A shell a terminal can start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShellProfile {
+    /// Short name shown to the user and accepted in the config (`zsh`, `pwsh`, `WSL: Ubuntu`).
+    pub name: String,
+    pub program: PathBuf,
+    pub args: Vec<String>,
+}
+
+impl ShellProfile {
+    fn new(name: &str, program: PathBuf, args: &[&str]) -> Self {
+        Self {
+            name: name.to_string(),
+            program,
+            args: args.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+}
+
+/// The full path of `program` found on `PATH`, or `program` itself if it is a path to a
+/// file. On Windows the `PATHEXT` extensions are tried (`claude` finds `claude.cmd`).
+pub fn which(program: &str) -> Option<PathBuf> {
+    let direct = Path::new(program);
+    if direct.components().count() > 1 || direct.is_absolute() {
+        return direct.is_file().then(|| direct.to_path_buf());
+    }
+    let exts: Vec<String> = if cfg!(windows) {
+        let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
+        std::iter::once(String::new())
+            .chain(
+                pathext
+                    .split(';')
+                    .filter(|e| !e.is_empty())
+                    .map(|e| e.to_ascii_lowercase()),
+            )
+            .collect()
+    } else {
+        vec![String::new()]
+    };
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).find_map(|dir| {
+        exts.iter().find_map(|ext| {
+            let candidate = dir.join(format!("{program}{ext}"));
+            (candidate.is_file() && (cfg!(windows) || crate::process::is_executable(&candidate)))
+                .then_some(candidate)
+        })
+    })
+}
+
+/// Shells found on this machine, the preferred one first: `$SHELL` on Unix; on Windows
+/// PowerShell 7, Windows PowerShell, cmd, Git Bash and each WSL distribution.
+pub fn shell_profiles() -> Vec<ShellProfile> {
+    let mut out: Vec<ShellProfile> = Vec::new();
+    let mut push = |p: ShellProfile| {
+        let canon = |x: &Path| std::fs::canonicalize(x).unwrap_or_else(|_| x.to_path_buf());
+        if !out
+            .iter()
+            .any(|o| canon(&o.program) == canon(&p.program) && o.args == p.args)
+        {
+            out.push(p);
+        }
+    };
+    if cfg!(windows) {
+        for (name, args) in [("pwsh", &["-NoLogo"][..]), ("powershell", &["-NoLogo"][..])] {
+            if let Some(p) = which(name) {
+                push(ShellProfile::new(name, p, args));
+            }
+        }
+        let cmd = std::env::var_os("ComSpec")
+            .map(PathBuf::from)
+            .filter(|p| p.is_file())
+            .or_else(|| which("cmd"));
+        if let Some(p) = cmd {
+            push(ShellProfile::new("cmd", p, &[]));
+        }
+        for base in ["ProgramFiles", "ProgramW6432", "LOCALAPPDATA"] {
+            let Some(dir) = std::env::var_os(base) else {
+                continue;
+            };
+            let dir = PathBuf::from(dir);
+            for bash in [
+                dir.join("Git").join("bin").join("bash.exe"),
+                dir.join("Programs")
+                    .join("Git")
+                    .join("bin")
+                    .join("bash.exe"),
+            ] {
+                if bash.is_file() {
+                    push(ShellProfile::new("Git Bash", bash, &["--login", "-i"]));
+                }
+            }
+        }
+        if let Some(wsl) = which("wsl") {
+            for distro in wsl_distros(&wsl) {
+                push(ShellProfile::new(
+                    &format!("WSL: {distro}"),
+                    wsl.clone(),
+                    &["-d", &distro],
+                ));
+            }
+        }
+    } else {
+        let login = |name: &str| -> &'static [&'static str] {
+            if matches!(name, "zsh" | "bash" | "fish" | "ksh") {
+                &["-l"]
+            } else {
+                &[]
+            }
+        };
+        if let Some(shell) = std::env::var_os("SHELL")
+            .map(PathBuf::from)
+            .filter(|p| p.is_file())
+        {
+            let name = shell
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "shell".into());
+            let args = login(&name);
+            push(ShellProfile::new(&name, shell, args));
+        }
+        for name in ["zsh", "bash", "fish", "sh"] {
+            if let Some(p) = which(name) {
+                push(ShellProfile::new(name, p, login(name)));
+            }
+        }
+    }
+    out
+}
+
+/// The profile named `name` (case-insensitive), or a program given by path or name.
+pub fn find_profile(profiles: &[ShellProfile], name: &str) -> Option<ShellProfile> {
+    profiles
+        .iter()
+        .find(|p| p.name.eq_ignore_ascii_case(name))
+        .cloned()
+        .or_else(|| {
+            let program = which(name)?;
+            Some(ShellProfile {
+                name: name.to_string(),
+                program,
+                args: Vec::new(),
+            })
+        })
+}
+
+/// WSL distributions (`wsl -l -q` prints UTF-16 on most Windows versions).
+fn wsl_distros(wsl: &Path) -> Vec<String> {
+    let Ok(out) = crate::process::background_command(wsl)
+        .args(["-l", "-q"])
+        .output()
+    else {
+        return Vec::new();
+    };
+    let bytes = out.stdout;
+    let text = if bytes.len() >= 2 && bytes.iter().skip(1).step_by(2).take(8).all(|b| *b == 0) {
+        let units: Vec<u16> = bytes
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        String::from_utf16_lossy(&units)
+    } else {
+        String::from_utf8_lossy(&bytes).into_owned()
+    };
+    text.lines()
+        .map(|l| l.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}' || c == '\0'))
+        .filter(|l| !l.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    #[test]
+    fn finds_a_shell_and_programs_on_path() {
+        let profiles = shell_profiles();
+        assert!(!profiles.is_empty(), "every supported OS has a shell");
+        assert!(profiles.iter().all(|p| p.program.is_file()));
+        let git = which("git").unwrap();
+        assert!(git.is_file());
+        assert_eq!(which(git.to_str().unwrap()), Some(git));
+        assert_eq!(which("hefest-no-such-program-xyz"), None);
+        let first = &profiles[0];
+        assert_eq!(
+            find_profile(&profiles, &first.name.to_uppercase()),
+            Some(first.clone())
+        );
+    }
+}

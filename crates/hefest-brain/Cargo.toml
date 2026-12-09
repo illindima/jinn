@@ -1,0 +1,32 @@
+[package]
+name = "hefest-brain"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Hefest's second brain: Markdown notes, BM25 + vector retrieval, context packs, MCP"
+
+[features]
+# Real sentence embeddings (fastembed, local ONNX model, downloaded on first use).
+# Without it a hashing embedder gives a cheap lexical "vector" signal.
+fastembed = ["dep:fastembed"]
+
+[dependencies]
+hefest-core.workspace = true
+hefest-sys.workspace = true
+serde_json.workspace = true
+regex.workspace = true
+tracing.workspace = true
+tantivy = { version = "0.27", default-features = false, features = ["lz4-compression", "stemmer", "stopwords"] }
+fastembed = { version = "7", optional = true }
+
+[dev-dependencies]
+tempfile.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "retrieve"
+harness = false
+
+[lints]
+workspace = true

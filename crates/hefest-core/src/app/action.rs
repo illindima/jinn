@@ -1,0 +1,278 @@
+//! Actions (the only way to change state) and effects (side effects for the app to run).
+
+use std::path::PathBuf;
+
+use crate::app::state::StatusLevel;
+use crate::model::find::FindRequest;
+use crate::model::key::Key;
+use crate::model::layout::{Axis, Dir, LayoutSnapshot, PaneId, PaneKind};
+use crate::{DiffTarget, GitSummary, PromptKind};
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Action {
+    Quit,
+
+    OpenPalette,
+    ClosePalette,
+    /// A key typed while the palette is open.
+    PaletteKey(Key),
+    /// Text pasted while the palette is open.
+    PalettePaste(String),
+    /// A click on palette row `n`: run that command.
+    PaletteRun(usize),
+
+    Split {
+        axis: Axis,
+        kind: PaneKind,
+    },
+    /// Splits the focused pane with the new (empty) pane before it: left or above.
+    SplitBefore {
+        axis: Axis,
+    },
+    /// Focuses an existing pane of this kind in the active tab, or opens one in a split.
+    OpenOrFocus {
+        kind: PaneKind,
+        axis: Axis,
+    },
+    ClosePane,
+    /// Closes a view (`esc` in it, or its close button): sidebar panes go away and focus
+    /// returns to the main pane; the last content pane becomes the welcome pane instead of
+    /// leaving only the sidebar.
+    Dismiss(PaneId),
+    FocusNext,
+    FocusPrev,
+    FocusDir(Dir),
+    /// Moves the focused pane: it trades places with its neighbour that way, or takes that
+    /// edge of the tab.
+    MovePane(Dir),
+    /// Starts move mode: arrows keep moving the focused pane until another key.
+    StartMovePane,
+    FocusPane(PaneId),
+    /// Focus the n-th pane (0-based) of the active tab, in layout order.
+    FocusIndex(usize),
+    /// Mouse resize: set the ratio of the split at `path` (see `Divider`).
+    SetSplitRatio {
+        path: Vec<bool>,
+        ratio: f32,
+    },
+    /// Grows (`grow = true`) or shrinks the focused pane along `axis`.
+    ResizePane {
+        axis: Axis,
+        grow: bool,
+    },
+    ToggleZoom,
+
+    /// Replaces the tabs with the folder's setup (`.hefest.yaml`, else `config.yaml`).
+    OpenSetup,
+    /// Writes a starter `.hefest.yaml` (if there is none) and opens it.
+    CreateSetup,
+    /// What the open folder has.
+    SetFolder(crate::app::state::Folder),
+    /// A newer Hefest release is out.
+    NewRelease(String),
+    /// Runs the update command in a new terminal.
+    UpdateHefest,
+    NewTab,
+    CloseTab,
+    NextTab,
+    PrevTab,
+    /// Zero-based tab index.
+    GotoTab(usize),
+
+    /// Opens `path` (absolute) in an editor, optionally at a 0-based line.
+    OpenFile {
+        path: PathBuf,
+        line: Option<usize>,
+    },
+    /// Opens a file like `OpenFile`, but focus stays where it is (the file tree).
+    ShowFile(PathBuf),
+    OpenFinder,
+    CloseFinder,
+    /// Opens/focuses the file tree, or closes it if it has focus.
+    ToggleFileTree,
+    /// Opens/focuses the Find tool window (search results kept in a pane).
+    OpenSearch,
+    /// Opens the Find in Files popup.
+    FindInFiles(FindRequest),
+    CloseFindInFiles,
+    /// The app already built the popup (a list of definitions): just show it.
+    ShowFindPopup,
+    /// Finds whole-word uses of the identifier under the cursor, in the project.
+    FindUsages,
+    /// Jumps to where the name under the cursor is defined (usages when already there).
+    GotoDefinition,
+    /// Opens a terminal below the focused pane: the named shell, or the configured one.
+    NewTerminal {
+        shell: Option<String>,
+    },
+    ShellsDetected(Vec<String>),
+    /// Opens an agent pane: `claude` (none), `copilot`, or a custom agent by name.
+    NewAgent {
+        program: Option<std::borrow::Cow<'static, str>>,
+    },
+    /// An agent's status changed (from its hooks or its terminal activity).
+    AgentStatus {
+        pane: PaneId,
+        status: crate::model::agent::AgentStatus,
+        /// What it is doing or asking (none: keep the last).
+        detail: Option<String>,
+        /// Claude Code's conversation id, when reported.
+        session: Option<String>,
+        /// Seconds since the Unix epoch.
+        at: u64,
+    },
+    RenameAgent {
+        pane: PaneId,
+        name: String,
+    },
+    /// Shows the agents overview.
+    OpenAgents,
+    /// Sends the focused pane's selection (or file and line) to an agent pane.
+    AttachToAgent,
+    /// Shows the brain pane.
+    OpenBrain,
+    /// Makes a brain for the open folder (`.hefest/brain/`) and tells Claude Code about it.
+    CreateBrain,
+    /// Makes a note from the selection (or the file and line) and opens it.
+    NoteFromSelection,
+    /// Copies the notes relevant to the focused file or selection (for any agent).
+    CopyBrainContext,
+    /// Back / forward through the places jumped from.
+    NavBack,
+    NavForward,
+    /// A command for the focused pane (e.g. save, find), from the palette.
+    PaneCommand(PaneCommand),
+
+    /// Opens/focuses the source control pane, or closes it if it has focus.
+    ToggleGit,
+    /// Shows a diff in the diff pane of this tab (opening one in the main area if needed).
+    OpenDiff(DiffTarget),
+    /// Opens/focuses the history pane.
+    OpenLog,
+    Git(GitCommand),
+    SetGitSummary(Option<GitSummary>),
+
+    OpenPrompt {
+        kind: PromptKind,
+        text: String,
+    },
+    PromptKey(Key),
+    PromptPaste(String),
+    ClosePrompt,
+
+    /// Switches the window to another folder (fresh layout with its file tree).
+    OpenWorkspace(PathBuf),
+    SetRecent(Vec<PathBuf>),
+    /// Another folder was opened: start over with one tab, a welcome pane and the file tree.
+    WorkspaceOpened,
+
+    SaveLayout,
+    LoadLayout,
+    ApplyLayout(LayoutSnapshot),
+
+    SetStatus {
+        text: String,
+        level: StatusLevel,
+    },
+    /// Clears the status message if it is still message `seq`.
+    ClearStatus(u64),
+}
+
+/// Commands that a pane implements itself; the palette routes them to the focused pane.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaneCommand {
+    Save,
+    Find,
+    Replace,
+    GotoLine,
+    Undo,
+    Redo,
+    SelectAll,
+    /// Toggle git blame annotations (editor).
+    Blame,
+    /// Terminal: keyboard selection and search in the scrollback.
+    CopyMode,
+    /// Terminal: send the leader key itself (ctrl+], byte 0x1d) to the program.
+    SendPrefix,
+    /// Terminal: clear the screen and scrollback.
+    Clear,
+    /// Brain pane: show the notes.
+    ListNotes,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Effect {
+    /// Read the folder's setup and apply it.
+    OpenSetup,
+    CreateSetup,
+    OpenFindInFiles(FindRequest),
+    /// Find usages of the focused editor's word (the app reads it from the pane).
+    FindUsages,
+    GotoDefinition,
+    AttachToAgent,
+    CreateBrain,
+    /// An agent wants you while you look elsewhere: tell the outer terminal (bell and a
+    /// desktop notification where supported).
+    Notify {
+        title: String,
+        body: String,
+    },
+    NoteFromSelection,
+    CopyBrainContext,
+    Navigate {
+        back: bool,
+    },
+    SpawnPane {
+        id: PaneId,
+        kind: PaneKind,
+    },
+    DropPane(PaneId),
+    /// Show `path` in the existing editor pane `pane` (loading it if needed).
+    OpenInPane {
+        pane: PaneId,
+        path: PathBuf,
+        line: Option<usize>,
+    },
+    OpenFinder,
+    PaneCommand {
+        pane: PaneId,
+        command: PaneCommand,
+    },
+    SaveLayout(LayoutSnapshot),
+    LoadLayout,
+    Quit,
+    Git(GitCommand),
+    /// Load `target` into diff pane `pane`.
+    ShowDiff {
+        pane: PaneId,
+        target: DiffTarget,
+    },
+    PromptSubmit {
+        kind: PromptKind,
+        text: String,
+    },
+    OpenWorkspace(PathBuf),
+}
+
+/// Git commands from the palette or a key; the app runs them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GitCommand {
+    Refresh,
+    Fetch,
+    Pull,
+    Push,
+    StageAll,
+    UnstageAll,
+    /// Opens the commit message box in the source control pane.
+    Commit,
+    /// Same, prefilled with the last message, amending it.
+    Amend,
+    Stash,
+    StashPop,
+    /// Shows the branches view of the source control pane.
+    Branches,
+    /// Toggles who-changed-what annotations in the focused editor.
+    Blame,
+    /// Asks for a URL and clones it.
+    Clone,
+}

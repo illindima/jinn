@@ -1,0 +1,12 @@
+//! The domain model: plain data with the rules that belong to it. No I/O, no clocks, no
+//! threads; everything else in Hefest is built on these types.
+
+pub mod agent;
+pub mod files;
+pub mod find;
+pub mod geometry;
+pub mod git;
+pub mod input;
+pub mod key;
+pub mod layout;
+pub mod note;

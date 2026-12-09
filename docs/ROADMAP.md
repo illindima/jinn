@@ -1,30 +1,30 @@
-# Jinn roadmap
+# Hefest roadmap
 
 Each milestone ends with a runnable build on Windows, macOS and Linux, green CI on all three,
 a short summary, and a demo command. Performance budgets from `history/PROMPT.md` are checked at the
 milestone where the relevant feature lands, then rechecked in M8.
 
 ## M0: Skeleton ✅
-- [x] Cargo workspace: `jinn-core`, `jinn-ui`, `jinn-sys`, `jinn`
+- [x] Cargo workspace: `hefest-core`, `hefest-ui`, `hefest-sys`, `hefest`
 - [x] Async event loop with dirty-flag rendering, input coalescing, 60 fps cap, ~0% idle CPU
 - [x] Tiling layout: split right/down, close, directional and cyclic focus, resize, zoom, tabs
 - [x] Saved layouts (`Layout: Save` / `Layout: Load`, JSON in the data dir)
 - [x] Command registry + fuzzy command palette (`ctrl+p`, `F1`)
 - [x] Chord keymap (`ctrl+w …`), user-overridable from the config file
 - [x] Config loading with defaults and non-fatal warnings
-- [x] File logging via `tracing` (`JINN_LOG` filter), never to stdout
+- [x] File logging via `tracing` (`HEFEST_LOG` filter), never to stdout
 - [x] Panic-safe terminal restore (panic hook + RAII guard)
-- [x] `jinn-sys`: per-OS dirs, capability detection, Windows key-release filtering
+- [x] `hefest-sys`: per-OS dirs, capability detection, Windows key-release filtering
 - [x] Tests: reducer, layout geometry, keymap, palette, config; `insta` UI snapshots
 - [x] `criterion` render benchmark; `--startup-probe` time-to-first-frame measurement
 - [x] GitHub Actions workflow: fmt, clippy `-D warnings`, tests, PTY smoke test on windows/macos/ubuntu (written; first run needs a GitHub remote)
 - [x] `scripts/pty_smoke.py`: real binary in a PTY: keys, layout save, terminal restore, idle CPU
 
-**Demo:** `cargo run -p jinn`, then `ctrl+p`, `ctrl+w v`, `ctrl+w s`, `ctrl+w h/j/k/l`,
+**Demo:** `cargo run -p hefest`, then `ctrl+p`, `ctrl+w v`, `ctrl+w s`, `ctrl+w h/j/k/l`,
 `ctrl+w z`, `ctrl+w t`, `ctrl+q`.
 
 ## M1: Files and editor ✅ (this milestone)
-- [x] `jinn-editor`: ropey documents, undo **tree** (branches kept; typing groups by word),
+- [x] `hefest-editor`: ropey documents, undo **tree** (branches kept; typing groups by word),
   multi-cursor (`ctrl+d`, `alt+up/down`), regex/literal/whole-word search with smart case,
   replace one/all with `$1` groups, go-to-line
 - [x] Line endings and encodings preserved byte-for-byte: LF/CRLF/mixed, UTF-8, UTF-8 BOM,
@@ -36,7 +36,7 @@ milestone where the relevant feature lands, then rechecked in M8.
 - [x] File tree (`ctrl+e`), fuzzy go-to-file (`ctrl+o`, `nucleo` on background threads,
   `path:line` jumps), project search (`ctrl+w /`, ripgrep's `grep-searcher`, parallel,
   cancellable, streaming results, binary files skipped)
-- [x] `jinn-fs`: `notify` + 100 ms debouncer, `.gitignore`/`.ignore`/global excludes
+- [x] `hefest-fs`: `notify` + 100 ms debouncer, `.gitignore`/`.ignore`/global excludes
   (also outside git repos), dropped events or ignore-file edits ⇒ full rescan; open files
   reload when changed on disk, or warn when they have unsaved edits
 - [x] Vim mode (`keymap.mode = "vim"`): normal/insert/visual/visual-line, counts,
@@ -44,7 +44,7 @@ milestone where the relevant feature lands, then rechecked in M8.
   `u ctrl+r`, `/ ? n N`, `:w :q :wq :x :noh :<line>`
 - [x] Saving is atomic (temp file + rename, permissions kept, symlinks written through);
   quitting with unsaved changes asks for a second `ctrl+q`
-- [x] Benchmarks (`cargo bench -p jinn-editor`, `-p jinn-ui`), Apple M-series, release:
+- [x] Benchmarks (`cargo bench -p hefest-editor`, `-p hefest-ui`), Apple M-series, release:
 
   | Benchmark | Result |
   |---|---|
@@ -60,7 +60,7 @@ milestone where the relevant feature lands, then rechecked in M8.
   `cmd` as the main modifier on macOS with the kitty keyboard protocol (`keymap.modifier`);
   grouped help cheat sheet that follows the active modifier
 - [x] Focus shortcuts: `ctrl+w` + arrow or number, `alt+1..9` (numbers shown in pane titles),
-  `F6`/`shift+F6`; opening a folder (`jinn <dir>`) starts with the file tree focused
+  `F6`/`shift+F6`; opening a folder (`hefest <dir>`) starts with the file tree focused
 - [x] Mouse: focus panes and tabs, drag pane borders to resize, wheel scrolls the pane under
   the pointer; editor click/drag/double/triple click, `shift`/`alt`+click, gutter line
   select, auto-scroll while dragging; clickable tree, search results, palette and finder
@@ -72,16 +72,16 @@ Deferred (tracked for M8 unless a later milestone needs them sooner): vim text o
 registers, dot-repeat and macros; a diff view for "changed on disk" conflicts (comes with
 M2's diff engine); per-directory rescan on watcher overflow (a full rescan is used); soft wrap.
 
-**Demo:** `cargo run --release -p jinn -- .`, then `ctrl+o` and type part of a file
+**Demo:** `cargo run --release -p hefest -- .`, then `ctrl+o` and type part of a file
 name, edit, `ctrl+s`; `ctrl+e` for the tree; `ctrl+w /` to search; `ctrl+f` to find in the
 file.
 
 ## M2: Git ✅
-- [x] `jinn-git`: status through gix (with a `git status --porcelain=v2` fallback), log with
+- [x] `hefest-git`: status through gix (with a `git status --porcelain=v2` fallback), log with
   a lane graph, blame, branches (switch, create, delete, check out remote branches),
   stashes (push, pop, apply, drop) and a worktree list. Writes and network use the git CLI,
   non-interactive (`GIT_TERMINAL_PROMPT=0`, SSH in batch mode) and with literal pathspecs
-- [x] `jinn-diff`: imara-diff hunks (histogram), intra-line word diff, a side-by-side row
+- [x] `hefest-diff`: imara-diff hunks (histogram), intra-line word diff, a side-by-side row
   model, unified-patch parsing for commits, conflict-marker parsing (diff3 too) and
   resolution, and applying a selection of changed lines
 - [x] Source Control pane (`ctrl+g`): Conflicts / Staged / Changes / Untracked; stage,
@@ -104,7 +104,7 @@ file.
 - [x] Closing views: `esc` in diff / commit / history / help / search, and a clickable `×`
   in every pane's title bar; closing the last content pane leaves the welcome pane, and
   focus returns to where you were
-- [x] Tests: jinn-diff unit tests, jinn-git integration tests against real repositories
+- [x] Tests: hefest-diff unit tests, hefest-git integration tests against real repositories
   (staging lines with CRLF, unborn branches, renames, conflicts), pane tests, an app test
   that stages a hunk from the diff and commits from Source Control, a gutter-mark test, and
   a PTY smoke scenario that commits through the UI
@@ -125,7 +125,7 @@ running fetch / pull / push / clone from the UI (the plumbing exists); creating 
 worktrees (listed and openable now); merge, rebase and tag commands; a diff view for files
 changed on disk while edited (from M1).
 
-**Demo:** `cargo run --release -p jinn -- path/to/repo`, then `ctrl+g`; `enter` on a
+**Demo:** `cargo run --release -p hefest -- path/to/repo`, then `ctrl+g`; `enter` on a
 file shows its diff, `s` on a hunk stages it, `c` writes a message and `ctrl+s` commits;
 `ctrl+shift+g` for history.
 
@@ -156,7 +156,7 @@ Deferred: semantic definitions and usages (language servers, with M8); replace i
 Dockerfile highlighting (its grammar crate still needs tree-sitter 0.20).
 
 ## M3: Terminals ✅
-- [x] `jinn-term`: `portable-pty` (ConPTY on Windows) + `alacritty_terminal` 0.26. A reader
+- [x] `hefest-term`: `portable-pty` (ConPTY on Windows) + `alacritty_terminal` 0.26. A reader
   thread parses output 64 KiB at a time and sends one coalesced "dirty" message until the
   pane has drawn; a separate thread waits for the exit (ConPTY keeps the reader open)
 - [x] Shell profiles: pwsh → powershell → cmd, Git Bash, WSL distros; `$SHELL` then
@@ -174,13 +174,13 @@ Dockerfile highlighting (its grammar crate still needs tree-sitter 0.20).
 - [x] Process-tree ownership: process group + `SIGHUP` on Unix, Job Object with
   kill-on-close on Windows; closing the pane or quitting ends every child
 - [x] Budget: the VT parser takes 10 MB of colored output in ~70 ms (≈145 MiB/s,
-  `cargo bench -p jinn-term`), off the UI thread; the UI redraws at most at the frame cap
+  `cargo bench -p hefest-term`), off the UI thread; the UI redraws at most at the frame cap
 
 Deferred: a ConPTY end-to-end harness on Windows CI (the unit tests and the PTY smoke test
 run on macOS and Linux); hyperlinks (OSC 8); sixel / kitty graphics.
 
 ## M4: Agents ✅
-- [x] `jinn-agents`: `Agent` trait (send, events, permissions, interrupt, stop, session id)
+- [x] `hefest-agents`: `Agent` trait (send, events, permissions, interrupt, stop, session id)
 - [x] Claude Code headless: one `claude -p` process per conversation with stream-json in and
   out, partial messages streamed, `--permission-prompt-tool stdio` approvals answered over
   the control protocol, interrupt, `--model` / `--permission-mode` / `--resume`
@@ -197,11 +197,11 @@ run on macOS and Linux); hyperlinks (OSC 8); sixel / kitty graphics.
 - [x] Tests drive a fake `claude` script (unit, app and PTY smoke tests), never the real CLI
 
 Deferred: structured output for Copilot CLI (it has no stream-json mode; it runs in a
-terminal pane); attaching a diff hunk; transcripts and resume across restarts of Jinn
+terminal pane); attaching a diff hunk; transcripts and resume across restarts of Hefest
 (M5); brain notes in the context (M7).
 
 ## M5: Sessions ✅
-- [x] `jinn-store`: SQLite (bundled, WAL), migrations by `user_version`, FTS5 transcripts
+- [x] `hefest-store`: SQLite (bundled, WAL), migrations by `user_version`, FTS5 transcripts
   with prefix search, bm25 ranking and highlighted snippets
 - [x] Session = folder + branch + layout (tabs, splits, editors) + terminals (shell per pane)
   + agents (name, Claude session id, transcript)
@@ -217,12 +217,12 @@ terminal pane); attaching a diff hunk; transcripts and resume across restarts of
 Deferred: worktree per session and workflow state (M6).
 
 ## M6: Workflows ✅
-- [x] `jinn-workflow`: TOML step graphs with `agent`, `shell`, `review` and `git` steps;
+- [x] `hefest-workflow`: TOML step graphs with `agent`, `shell`, `review` and `git` steps;
   `needs`, conditions (`if = "test.failed && !plan.skipped"`), fix-and-retry loops
   (`on_fail` + `max_attempts`), `continue_on_error`, timeouts, templates; validation
   (unknown steps, cycles, conditions on steps that may not have ended)
 - [x] A pure engine (`Run`: what can start, what a result does) and an executor (one thread
-  per step; shells and git in process trees; agents through `jinn-agents`, with tool
+  per step; shells and git in process trees; agents through `hefest-agents`, with tool
   permissions answered in the dashboard)
 - [x] Fan-out: N agents in N git worktrees; compare their diffs, keep one (three-way
   `git apply`) or none; worktrees removed afterwards
@@ -238,7 +238,7 @@ with a session; `brain_retrieve` / `brain_distill` steps (M7).
 
 ## M7: Second brain ✅
 - **M7a** ✅ Note model (Markdown + YAML front-matter: type, tags, confidence, links,
-  review_by, expires), Markdown store (repo `.jinn/brain/`, global, a per-project inbox),
+  review_by, expires), Markdown store (repo `.hefest/brain/`, global, a per-project inbox),
   tantivy BM25 (English stemming, stop words), brain pane (search with reasons, preview,
   new / approve / move / delete), notes reloaded when their files change
 - **M7b** ✅ Hybrid retrieval: BM25 + vector similarity + recency + links between notes +
@@ -247,12 +247,12 @@ with a session; `brain_retrieve` / `brain_distill` steps (M7).
   each note was included; "copy the notes relevant here" for terminal agents (Copilot).
   Vectors: a hashing embedder by default, fastembed (all-MiniLM-L6-v2, local ONNX) behind
   the `fastembed` feature
-- **M7c** ✅ MCP server (`jinn mcp`: `brain_search`, `brain_get`, `brain_context`,
+- **M7c** ✅ MCP server (`hefest mcp`: `brain_search`, `brain_get`, `brain_context`,
   `brain_capture`), given to Claude agents with `--mcp-config`; distillation of an agent
   conversation into proposed notes; staleness (dates, missing files, files changed since a
   commit) and duplicate detection; secret scanning and redaction on every capture;
   `brain` and `distill` workflow steps; recall@5 eval
-- Budgets, measured (`cargo bench -p jinn-brain` on the development Mac): retrieval
+- Budgets, measured (`cargo bench -p hefest-brain` on the development Mac): retrieval
   3.7 ms at 10k notes (budget 50 ms p95); context pack 3.7 ms (budget 150 ms). recall@5 = 1.00 on the labelled set.
 
 Decided: the MCP server speaks newline-delimited JSON-RPC itself (four methods) instead of
@@ -264,11 +264,11 @@ needed at this size.
 Managing several Claude Code / Copilot CLI agents became the point; the custom chat pane,
 the sessions manager (M5 UI) and workflows (M6) were removed.
 - [x] Agent panes run the real CLIs in terminals (`ctrl+] a`), stacked beside the editor
-- [x] Live status from Claude Code hooks (`jinn hook`); terminal activity for others
+- [x] Live status from Claude Code hooks (`hefest hook`); terminal activity for others
 - [x] Alerts out of sight: status bar message, bell, OSC 9 desktop notification
 - [x] Agents overview pane (`ctrl+shift+a`): status, age, last action; go to, start, rename
 - [x] Each folder reopens as it was; agents continue with `claude --resume`
-- [x] Global brain in `~/.jinn/brain`; per-project brain created on request, which adds
+- [x] Global brain in `~/.hefest/brain`; per-project brain created on request, which adds
   the MCP server to `.mcp.json` and a section to `CLAUDE.md`
 - [x] Tests: hook mapping, hook writer, an app test with a fake `claude` (status, alert,
   overview, attach, resume), project brain creation; PTY smoke through the real hook
@@ -290,20 +290,20 @@ is delete-word in shells and Claude Code). One leader replaces them.
 - Leader twins for the `ctrl+shift` keys (`T F O G`), which legacy terminals cannot send.
 - `scripts/keys_check.py` presses every default binding in the real binary, legacy and
   kitty encodings, from a normal pane and from a terminal pane, and reads the commands
-  from the `jinn_keys` debug log. A unit test checks each command has a key any terminal
+  from the `hefest_keys` debug log. A unit test checks each command has a key any terminal
   sends.
 
-## Jinn: the rename, an onion, YAML and setups (2026-12-03) ✅
+## Hefest: the rename, an onion, YAML and setups (2026-12-03) ✅
 
-- Renamed Forge → Jinn everywhere: binary `jinn`, crates `jinn-*`, `JINN_*` variables,
-  `~/.jinn` for the global brain.
+- Renamed Forge → Hefest everywhere: binary `hefest`, crates `hefest-*`, `HEFEST_*` variables,
+  `~/.hefest` for the global brain.
 - Crates arranged as an onion (domain → adapters → ui → binary), checked by
-  `crates/jinn/tests/layers.rs`. Adapters speak domain types: the file index, search hits,
-  git status and log, and notes moved into `jinn_core::model`.
-- `jinn-core` split into `model/`, `app/` (state, actions, the reducer by concern) and
-  `config/`; the binary's event loop split by concern; `jinn-ui`'s view split per area.
+  `crates/hefest/tests/layers.rs`. Adapters speak domain types: the file index, search hits,
+  git status and log, and notes moved into `hefest_core::model`.
+- `hefest-core` split into `model/`, `app/` (state, actions, the reducer by concern) and
+  `config/`; the binary's event loop split by concern; `hefest-ui`'s view split per area.
   Unused dependencies and the dead sessions/transcripts/workflow-runs API removed.
-- `config.yaml` replaces `config.toml`; a `setup:` (there or in a folder's `.jinn.yaml`)
+- `config.yaml` replaces `config.toml`; a `setup:` (there or in a folder's `.hefest.yaml`)
   describes the tabs, splits, editors, terminals with commands and agents a folder opens
   with. "Setup: open" applies it again.
 
@@ -315,7 +315,7 @@ is delete-word in shells and Claude Code). One leader replaces them.
   Arrows / `j` `k` choose, `enter` or a click runs, `1`–`9` open a recent folder; the
   selected row is explained at the bottom.
 - "First steps" ticks itself off: open a folder, start an agent, create a brain, write a
-  setup. "Setup: write a .jinn.yaml" writes a starter file and opens it.
+  setup. "Setup: write a .hefest.yaml" writes a starter file and opens it.
 - README rewritten for newcomers: why, install, quick start, then the guide.
 
 ## M8: Polish
@@ -333,4 +333,4 @@ is delete-word in shells and Claude Code). One leader replaces them.
 2. ~~**Vector index**~~: decided in M7: brute force in memory; the 10k-note benchmark is
    well inside the budget. Revisit past ~100k notes.
 3. ~~**Workflow file format**~~: decided in M6: TOML (workflows were later removed; the
-   config is YAML since the Jinn rename).
+   config is YAML since the Hefest rename).

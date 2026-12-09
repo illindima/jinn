@@ -1,0 +1,165 @@
+//! The static command registry. The palette lists these and the keymap binds to their ids.
+
+use crate::app::action::{Action, PaneCommand};
+use crate::model::find::FindRequest;
+use crate::model::layout::{Axis, Dir, PaneKind};
+use crate::{GitCommand, PromptKind};
+
+#[derive(Debug, PartialEq)]
+pub struct Command {
+    /// Stable id used in config files, e.g. `"pane.split_right"`.
+    pub id: &'static str,
+    /// Human-readable title shown in the palette.
+    pub title: &'static str,
+    pub action: Action,
+}
+
+macro_rules! commands {
+    ($( $id:literal, $title:literal => $action:expr; )*) => {
+        pub static COMMANDS: &[Command] = &[
+            $( Command { id: $id, title: $title, action: $action }, )*
+        ];
+    };
+}
+
+commands! {
+    "app.quit", "Quit Hefest" => Action::Quit;
+    "palette.open", "Show command palette" => Action::OpenPalette;
+    "help.open", "Help: keyboard shortcuts" =>
+        Action::OpenOrFocus { kind: PaneKind::Help, axis: Axis::Horizontal };
+    "welcome.open", "Open welcome pane" =>
+        Action::OpenOrFocus { kind: PaneKind::Welcome, axis: Axis::Horizontal };
+
+    "pane.split_right", "Pane: split right" =>
+        Action::Split { axis: Axis::Horizontal, kind: PaneKind::Scratch };
+    "pane.split_down", "Pane: split down" =>
+        Action::Split { axis: Axis::Vertical, kind: PaneKind::Scratch };
+    "pane.split_left", "Pane: split left" => Action::SplitBefore { axis: Axis::Horizontal };
+    "pane.split_up", "Pane: split up" => Action::SplitBefore { axis: Axis::Vertical };
+    "pane.close", "Pane: close" => Action::ClosePane;
+    "pane.zoom", "Pane: toggle zoom" => Action::ToggleZoom;
+    "pane.focus_next", "Pane: focus next" => Action::FocusNext;
+    "pane.focus_prev", "Pane: focus previous" => Action::FocusPrev;
+    "pane.focus_left", "Pane: focus left" => Action::FocusDir(Dir::Left);
+    "pane.focus_right", "Pane: focus right" => Action::FocusDir(Dir::Right);
+    "pane.focus_up", "Pane: focus up" => Action::FocusDir(Dir::Up);
+    "pane.focus_down", "Pane: focus down" => Action::FocusDir(Dir::Down);
+    "pane.move_left", "Pane: move left (swap, or take the left edge)" => Action::MovePane(Dir::Left);
+    "pane.move_right", "Pane: move right (swap, or take the right edge)" => Action::MovePane(Dir::Right);
+    "pane.move_up", "Pane: move up (swap, or take the top)" => Action::MovePane(Dir::Up);
+    "pane.move_down", "Pane: move down (swap, or take the bottom)" => Action::MovePane(Dir::Down);
+    "pane.move", "Pane: move mode (arrows move the pane, esc ends)" => Action::StartMovePane;
+    "pane.focus_1", "Pane: focus pane 1" => Action::FocusIndex(0);
+    "pane.focus_2", "Pane: focus pane 2" => Action::FocusIndex(1);
+    "pane.focus_3", "Pane: focus pane 3" => Action::FocusIndex(2);
+    "pane.focus_4", "Pane: focus pane 4" => Action::FocusIndex(3);
+    "pane.focus_5", "Pane: focus pane 5" => Action::FocusIndex(4);
+    "pane.focus_6", "Pane: focus pane 6" => Action::FocusIndex(5);
+    "pane.focus_7", "Pane: focus pane 7" => Action::FocusIndex(6);
+    "pane.focus_8", "Pane: focus pane 8" => Action::FocusIndex(7);
+    "pane.focus_9", "Pane: focus pane 9" => Action::FocusIndex(8);
+    "pane.grow_width", "Pane: increase width" =>
+        Action::ResizePane { axis: Axis::Horizontal, grow: true };
+    "pane.shrink_width", "Pane: decrease width" =>
+        Action::ResizePane { axis: Axis::Horizontal, grow: false };
+    "pane.grow_height", "Pane: increase height" =>
+        Action::ResizePane { axis: Axis::Vertical, grow: true };
+    "pane.shrink_height", "Pane: decrease height" =>
+        Action::ResizePane { axis: Axis::Vertical, grow: false };
+
+    "setup.open", "Setup: open this folder's tabs (replaces the current ones)" => Action::OpenSetup;
+    "setup.create", "Setup: write a .hefest.yaml for this folder" => Action::CreateSetup;
+    "hefest.update", "Hefest: update to the newest release" => Action::UpdateHefest;
+    "tab.new", "Tab: new" => Action::NewTab;
+    "tab.close", "Tab: close" => Action::CloseTab;
+    "tab.next", "Tab: next" => Action::NextTab;
+    "tab.prev", "Tab: previous" => Action::PrevTab;
+    "tab.goto_1", "Tab: go to 1" => Action::GotoTab(0);
+    "tab.goto_2", "Tab: go to 2" => Action::GotoTab(1);
+    "tab.goto_3", "Tab: go to 3" => Action::GotoTab(2);
+    "tab.goto_4", "Tab: go to 4" => Action::GotoTab(3);
+    "tab.goto_5", "Tab: go to 5" => Action::GotoTab(4);
+    "tab.goto_6", "Tab: go to 6" => Action::GotoTab(5);
+    "tab.goto_7", "Tab: go to 7" => Action::GotoTab(6);
+    "tab.goto_8", "Tab: go to 8" => Action::GotoTab(7);
+    "tab.goto_9", "Tab: go to 9" => Action::GotoTab(8);
+
+    "file.find", "Go to file…" => Action::OpenFinder;
+    "filetree.toggle", "File tree: open / focus / close" => Action::ToggleFileTree;
+    "search.project", "Find in files (whole project)…" => Action::FindInFiles(FindRequest::PROJECT);
+    "search.usages", "Find usages of the word under the cursor" => Action::FindUsages;
+    "nav.definition", "Go to definition (usages when on it)" => Action::GotoDefinition;
+    "terminal.new", "Terminal: new (below the focused pane)" => Action::NewTerminal { shell: None };
+    "terminal.choose", "Terminal: new with shell…" =>
+        Action::OpenPrompt { kind: PromptKind::TerminalShell, text: String::new() };
+    "terminal.copy_mode", "Terminal: copy mode (select and search the scrollback)" => Action::PaneCommand(PaneCommand::CopyMode);
+    "terminal.send_prefix", "Terminal: send ctrl+] to the program" => Action::PaneCommand(PaneCommand::SendPrefix);
+    "terminal.clear", "Terminal: clear screen and scrollback" => Action::PaneCommand(PaneCommand::Clear);
+    "agents.open", "Agents: overview (every agent and what it is doing)" => Action::OpenAgents;
+    "agent.new", "Agent: new Claude Code" => Action::NewAgent { program: None };
+    "agent.copilot", "Agent: new GitHub Copilot CLI" =>
+        Action::NewAgent { program: Some(std::borrow::Cow::Borrowed("copilot")) };
+    "agent.choose", "Agent: new agent (claude, copilot or a custom one)…" =>
+        Action::OpenPrompt { kind: PromptKind::AgentName, text: String::new() };
+    "agent.attach", "Agent: send the selection (or this file and line) to the agent" => Action::AttachToAgent;
+    "brain.open", "Brain: notes and search" => Action::OpenBrain;
+    "brain.create", "Brain: create a brain for this folder (and tell Claude Code)" => Action::CreateBrain;
+    "brain.note", "Brain: new note from the selection" => Action::NoteFromSelection;
+    "brain.copy_context", "Brain: copy the notes relevant here" => Action::CopyBrainContext;
+    "nav.back", "Navigate back (to where you jumped from)" => Action::NavBack;
+    "nav.forward", "Navigate forward" => Action::NavForward;
+    "search.window", "Find tool window (kept search results)" => Action::OpenSearch;
+    "editor.save", "Editor: save" => Action::PaneCommand(PaneCommand::Save);
+    "editor.find", "Editor: find" => Action::PaneCommand(PaneCommand::Find);
+    "editor.replace", "Editor: find and replace" => Action::PaneCommand(PaneCommand::Replace);
+    "editor.goto_line", "Editor: go to line" => Action::PaneCommand(PaneCommand::GotoLine);
+    "editor.undo", "Editor: undo" => Action::PaneCommand(PaneCommand::Undo);
+    "editor.redo", "Editor: redo" => Action::PaneCommand(PaneCommand::Redo);
+    "editor.select_all", "Editor: select all" => Action::PaneCommand(PaneCommand::SelectAll);
+
+    "editor.blame", "Git: blame (who changed each line)" => Action::PaneCommand(PaneCommand::Blame);
+
+    "git.open", "Git: source control (status, stage, commit)" => Action::ToggleGit;
+    "git.log", "Git: history" => Action::OpenLog;
+    "git.commit", "Git: commit…" => Action::Git(GitCommand::Commit);
+    "git.amend", "Git: amend last commit…" => Action::Git(GitCommand::Amend);
+    "git.stage_all", "Git: stage all changes" => Action::Git(GitCommand::StageAll);
+    "git.unstage_all", "Git: unstage all" => Action::Git(GitCommand::UnstageAll);
+    "git.fetch", "Git: fetch" => Action::Git(GitCommand::Fetch);
+    "git.pull", "Git: pull" => Action::Git(GitCommand::Pull);
+    "git.push", "Git: push" => Action::Git(GitCommand::Push);
+    "git.branches", "Git: branches (switch, create, delete)" => Action::Git(GitCommand::Branches);
+    "git.stash", "Git: stash all changes…" => Action::Git(GitCommand::Stash);
+    "git.stash_pop", "Git: pop latest stash" => Action::Git(GitCommand::StashPop);
+    "git.clone", "Git: clone repository…" => Action::Git(GitCommand::Clone);
+    "git.refresh", "Git: refresh status" => Action::Git(GitCommand::Refresh);
+    "workspace.open", "Open folder…" =>
+        Action::OpenPrompt { kind: PromptKind::OpenFolder, text: String::new() };
+
+    "layout.save", "Layout: save" => Action::SaveLayout;
+    "layout.load", "Layout: load" => Action::LoadLayout;
+}
+
+pub fn find(id: &str) -> Option<&'static Command> {
+    COMMANDS.iter().find(|c| c.id == id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ids_are_unique() {
+        let mut ids: Vec<_> = COMMANDS.iter().map(|c| c.id).collect();
+        ids.sort();
+        let len = ids.len();
+        ids.dedup();
+        assert_eq!(ids.len(), len);
+    }
+
+    #[test]
+    fn find_works() {
+        assert_eq!(find("app.quit").map(|c| c.title), Some("Quit Hefest"));
+        assert!(find("nope").is_none());
+    }
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end smoke test: run the real `jinn` binary in a 100x30 pseudo-terminal, type
+"""End-to-end smoke test: run the real `hefest` binary in a 100x30 pseudo-terminal, type
 keystrokes, and check the results. Unix only (Windows ConPTY coverage arrives in M3).
 
 Checks:
@@ -10,7 +10,7 @@ Checks:
   * the terminal is restored (alternate screen left)
   * idle CPU stays near zero (dirty-flag rendering)
 
-Usage: python3 -I scripts/pty_smoke.py target/release/jinn
+Usage: python3 -I scripts/pty_smoke.py target/release/hefest
 """
 
 import fcntl
@@ -69,7 +69,7 @@ QUIT = b"\x11"  # ctrl+q
 
 
 def wait_for_frame(fd: int, out: bytearray, pump) -> None:
-    """Waits until jinn has drawn (so raw mode is on: before that the tty itself would
+    """Waits until hefest has drawn (so raw mode is on: before that the tty itself would
     eat keys like ctrl+u, its line-erase). A new binary's first launch can take a while."""
     deadline = time.time() + 10
     while time.time() < deadline and b"ctrl+q quit" not in out:
@@ -94,7 +94,7 @@ def cpu_seconds(pid: int) -> float:
 
 def main() -> int:
     binary = os.path.abspath(sys.argv[1])
-    root = tempfile.mkdtemp(prefix="jinn-smoke-")
+    root = tempfile.mkdtemp(prefix="hefest-smoke-")
     ws = os.path.join(root, "ws")
     os.makedirs(os.path.join(ws, "src"))
     os.makedirs(os.path.join(ws, "target"))
@@ -106,13 +106,13 @@ def main() -> int:
         f.write(b"println ignored\n")
     env = dict(
         os.environ,
-        JINN_KITTY_KEYBOARD="0",  # the harness cannot answer the keyboard query
+        HEFEST_KITTY_KEYBOARD="0",  # the harness cannot answer the keyboard query
         TERM="xterm-256color",
         COLORTERM="truecolor",
-        JINN_CLIPBOARD="memory",
-        JINN_CONFIG_DIR=os.path.join(root, "cfg"),
-        JINN_DATA_DIR=os.path.join(root, "data"),
-        JINN_STATE_DIR=os.path.join(root, "state"),
+        HEFEST_CLIPBOARD="memory",
+        HEFEST_CONFIG_DIR=os.path.join(root, "cfg"),
+        HEFEST_DATA_DIR=os.path.join(root, "data"),
+        HEFEST_STATE_DIR=os.path.join(root, "state"),
     )
 
     pid, fd = pty.fork()
@@ -161,9 +161,9 @@ def main() -> int:
             break
     if status is None:
         os.kill(pid, signal.SIGKILL)
-        failures.append("jinn did not exit after ctrl+q")
+        failures.append("hefest did not exit after ctrl+q")
     elif status != 0:
-        failures.append(f"jinn exited with status {status}")
+        failures.append(f"hefest exited with status {status}")
 
     screen = bytes(out)
     for needle in [b"Scratch 3", b"Scratch 4", b"PALETTE", b"Layout saved",
@@ -217,20 +217,20 @@ def main() -> int:
 
 def term_main(binary: str) -> list:
     """A terminal pane: a command runs, a finished shell shows its footer, and quitting
-    jinn ends the shell of another terminal."""
+    hefest ends the shell of another terminal."""
     failures = []
-    root = tempfile.mkdtemp(prefix="jinn-term-smoke-")
+    root = tempfile.mkdtemp(prefix="hefest-term-smoke-")
     ws = os.path.join(root, "ws")
     os.makedirs(ws)
     env = dict(
         os.environ,
-        JINN_KITTY_KEYBOARD="0",  # the harness cannot answer the keyboard query
+        HEFEST_KITTY_KEYBOARD="0",  # the harness cannot answer the keyboard query
         TERM="xterm-256color",
         SHELL="/bin/sh",
-        JINN_CLIPBOARD="memory",
-        JINN_CONFIG_DIR=os.path.join(root, "cfg"),
-        JINN_DATA_DIR=os.path.join(root, "data"),
-        JINN_STATE_DIR=os.path.join(root, "state"),
+        HEFEST_CLIPBOARD="memory",
+        HEFEST_CONFIG_DIR=os.path.join(root, "cfg"),
+        HEFEST_DATA_DIR=os.path.join(root, "data"),
+        HEFEST_STATE_DIR=os.path.join(root, "state"),
     )
     pid, fd = pty.fork()
     if pid == 0:
@@ -259,15 +259,15 @@ def term_main(binary: str) -> list:
     pump(0.3)
     os.write(fd, b"\x14")  # ctrl+t: new terminal
     pump(1.0)
-    os.write(fd, b"echo jinn-$((6*7)); echo pid-$$-end\r")
+    os.write(fd, b"echo hefest-$((6*7)); echo pid-$$-end\r")
     pump(1.0)
     found = re.search(rb"pid-(\d+)-end", plain())
-    if b"jinn-42" not in plain():
+    if b"hefest-42" not in plain():
         failures.append("term: command output never appeared")
     os.write(fd, b"exit 7\r")
     pump(1.0)
-    if os.environ.get("JINN_SMOKE_DUMP"):
-        with open(os.environ["JINN_SMOKE_DUMP"], "wb") as f:
+    if os.environ.get("HEFEST_SMOKE_DUMP"):
+        with open(os.environ["HEFEST_SMOKE_DUMP"], "wb") as f:
             f.write(plain())
     if b"EXITED" not in plain() or b"(exited 7)" not in plain():
         failures.append("term: exit footer not shown")
@@ -290,7 +290,7 @@ def term_main(binary: str) -> list:
             break
     if status is None:
         os.kill(pid, signal.SIGKILL)
-        failures.append("term: jinn did not exit with a terminal open")
+        failures.append("term: hefest did not exit with a terminal open")
     if not found:
         failures.append("term: the shell did not report its pid")
     if second:
@@ -308,8 +308,8 @@ def term_main(binary: str) -> list:
 
 
 FAKE_CLAUDE = """#!/bin/sh
-# A fake interactive Claude Code: runs the hook command from the --settings file Jinn
-# passes (as Claude Code would), so status travels through the real `jinn hook`.
+# A fake interactive Claude Code: runs the hook command from the --settings file Hefest
+# passes (as Claude Code would), so status travels through the real `hefest hook`.
 settings=""
 while [ $# -gt 0 ]; do
   case "$1" in --settings) settings="$2"; shift ;; esac
@@ -329,10 +329,10 @@ done
 
 
 def agent_main(binary: str) -> list:
-    """An agent pane running (fake) Claude Code: its hooks report through `jinn hook`,
+    """An agent pane running (fake) Claude Code: its hooks report through `hefest hook`,
     and a permission request shows as "needs you" in the pane title and the status bar."""
     failures = []
-    root = tempfile.mkdtemp(prefix="jinn-agent-smoke-")
+    root = tempfile.mkdtemp(prefix="hefest-agent-smoke-")
     ws = os.path.join(root, "ws")
     os.makedirs(ws)
     fake = os.path.join(root, "claude")
@@ -345,12 +345,12 @@ def agent_main(binary: str) -> list:
         f.write(f'ui:\n  check_updates: false\nagents:\n  claude: "{fake}"\n  notify: false\n')
     env = dict(
         os.environ,
-        JINN_KITTY_KEYBOARD="0",  # the harness cannot answer the keyboard query
+        HEFEST_KITTY_KEYBOARD="0",  # the harness cannot answer the keyboard query
         TERM="xterm-256color",
-        JINN_CLIPBOARD="memory",
-        JINN_CONFIG_DIR=cfg,
-        JINN_DATA_DIR=os.path.join(root, "data"),
-        JINN_STATE_DIR=os.path.join(root, "state"),
+        HEFEST_CLIPBOARD="memory",
+        HEFEST_CONFIG_DIR=cfg,
+        HEFEST_DATA_DIR=os.path.join(root, "data"),
+        HEFEST_STATE_DIR=os.path.join(root, "state"),
     )
     pid, fd = pty.fork()
     if pid == 0:
@@ -408,7 +408,7 @@ def agent_main(binary: str) -> list:
             break
     else:
         os.kill(pid, signal.SIGKILL)
-        failures.append("agent: jinn did not exit")
+        failures.append("agent: hefest did not exit")
     agents = os.path.join(root, "state", "agents")
     if os.path.isdir(agents) and os.listdir(agents):
         failures.append(f"agent: the run's hook files were left behind: {os.listdir(agents)}")
@@ -418,18 +418,18 @@ def agent_main(binary: str) -> list:
 def session_main(binary: str) -> list:
     """A folder reopens as it was: a terminal opened in one run is back in the next."""
     failures = []
-    root = tempfile.mkdtemp(prefix="jinn-session-smoke-")
+    root = tempfile.mkdtemp(prefix="hefest-session-smoke-")
     ws = os.path.join(root, "ws")
     os.makedirs(ws)
     env = dict(
         os.environ,
-        JINN_KITTY_KEYBOARD="0",  # the harness cannot answer the keyboard query
+        HEFEST_KITTY_KEYBOARD="0",  # the harness cannot answer the keyboard query
         TERM="xterm-256color",
         SHELL="/bin/sh",
-        JINN_CLIPBOARD="memory",
-        JINN_CONFIG_DIR=os.path.join(root, "cfg"),
-        JINN_DATA_DIR=os.path.join(root, "data"),
-        JINN_STATE_DIR=os.path.join(root, "state"),
+        HEFEST_CLIPBOARD="memory",
+        HEFEST_CONFIG_DIR=os.path.join(root, "cfg"),
+        HEFEST_DATA_DIR=os.path.join(root, "data"),
+        HEFEST_STATE_DIR=os.path.join(root, "state"),
     )
 
     def run(keys: list) -> bytes:
@@ -467,7 +467,7 @@ def session_main(binary: str) -> list:
                 break
         else:
             os.kill(pid, signal.SIGKILL)
-            failures.append("session: jinn did not exit")
+            failures.append("session: hefest did not exit")
         return re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", bytes(out))
 
     first = run([b"\x14", b"echo first-run\r"])  # ctrl+t: a terminal
@@ -480,22 +480,22 @@ def session_main(binary: str) -> list:
 
 
 def mcp_main(binary: str) -> list:
-    """`jinn mcp`: the brain answers MCP over stdio; a capture lands in the project brain."""
+    """`hefest mcp`: the brain answers MCP over stdio; a capture lands in the project brain."""
     import json
     import subprocess
 
     failures = []
-    root = tempfile.mkdtemp(prefix="jinn-mcp-smoke-")
+    root = tempfile.mkdtemp(prefix="hefest-mcp-smoke-")
     ws = os.path.join(root, "ws")
-    os.makedirs(os.path.join(ws, ".jinn", "brain", "gotcha"))
-    with open(os.path.join(ws, ".jinn", "brain", "gotcha", "ci-cache.md"), "w") as f:
+    os.makedirs(os.path.join(ws, ".hefest", "brain", "gotcha"))
+    with open(os.path.join(ws, ".hefest", "brain", "gotcha", "ci-cache.md"), "w") as f:
         f.write("---\nid: ci-cache\ntype: gotcha\n---\n# Clear the CI cache after a toolchain bump\n\nOr links fail.\n")
     env = dict(
         os.environ,
-        JINN_KITTY_KEYBOARD="0",  # the harness cannot answer the keyboard query
-        JINN_CONFIG_DIR=os.path.join(root, "cfg"),
-        JINN_DATA_DIR=os.path.join(root, "data"),
-        JINN_STATE_DIR=os.path.join(root, "state"),
+        HEFEST_KITTY_KEYBOARD="0",  # the harness cannot answer the keyboard query
+        HEFEST_CONFIG_DIR=os.path.join(root, "cfg"),
+        HEFEST_DATA_DIR=os.path.join(root, "data"),
+        HEFEST_STATE_DIR=os.path.join(root, "state"),
     )
     msgs = [
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "smoke", "version": "1"}}},
@@ -509,16 +509,16 @@ def mcp_main(binary: str) -> list:
             [binary, "mcp", "--workspace", ws], input=stdin, capture_output=True, text=True, env=env, timeout=30
         )
     except subprocess.TimeoutExpired:
-        return ["mcp: jinn mcp did not end when stdin closed"]
+        return ["mcp: hefest mcp did not end when stdin closed"]
     replies = [json.loads(l) for l in out.stdout.splitlines() if l.strip()]
     if len(replies) != 3:
         return [f"mcp: expected 3 replies, got {len(replies)}: {out.stdout!r} {out.stderr!r}"]
-    if replies[0].get("result", {}).get("serverInfo", {}).get("name") != "jinn-brain":
+    if replies[0].get("result", {}).get("serverInfo", {}).get("name") != "hefest-brain":
         failures.append(f"mcp: bad initialize reply {replies[0]}")
     found = replies[1]["result"]["content"][0]["text"]
     if not found.startswith("- ci-cache [gotcha]"):
         failures.append(f"mcp: search did not find the note: {found!r}")
-    brain = os.path.join(ws, ".jinn", "brain")
+    brain = os.path.join(ws, ".hefest", "brain")
     captured = sorted(f for d, _, fs in os.walk(brain) for f in fs)
     if captured != ["ci-cache.md", "smoke-note.md"]:
         failures.append(f"mcp: capture did not reach the project brain: {captured} {replies[2]}")
@@ -527,7 +527,7 @@ def mcp_main(binary: str) -> list:
 
 def git_main(binary: str) -> list:
     """Source control in a real terminal: stage everything, commit, check the history."""
-    root = tempfile.mkdtemp(prefix="jinn-smoke-git-")
+    root = tempfile.mkdtemp(prefix="hefest-smoke-git-")
     ws = os.path.join(root, "repo")
     os.makedirs(ws)
 
@@ -549,10 +549,10 @@ def git_main(binary: str) -> list:
         f.write("new\n")
 
     env = dict(os.environ, TERM="xterm-256color", COLORTERM="truecolor",
-               JINN_CLIPBOARD="memory",
-               JINN_CONFIG_DIR=os.path.join(root, "cfg"),
-               JINN_DATA_DIR=os.path.join(root, "data"),
-               JINN_STATE_DIR=os.path.join(root, "state"))
+               HEFEST_CLIPBOARD="memory",
+               HEFEST_CONFIG_DIR=os.path.join(root, "cfg"),
+               HEFEST_DATA_DIR=os.path.join(root, "data"),
+               HEFEST_STATE_DIR=os.path.join(root, "state"))
     pid, fd = pty.fork()
     if pid == 0:
         os.execve(binary, [binary, ws], env)
@@ -592,9 +592,9 @@ def git_main(binary: str) -> list:
             break
     if status is None:
         os.kill(pid, signal.SIGKILL)
-        failures.append("git: jinn did not exit")
+        failures.append("git: hefest did not exit")
     elif status != 0:
-        failures.append(f"git: jinn exited with status {status}")
+        failures.append(f"git: hefest exited with status {status}")
     plain = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", bytes(out))
     for needle in [b"Git (2)", b"main", b"Committed"]:
         if needle not in plain:
