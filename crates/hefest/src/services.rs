@@ -32,6 +32,8 @@ pub enum AppMsg {
         rel: String,
         files: Vec<String>,
     },
+    /// A file operation (create, delete, move, copy) finished.
+    FileOp(Result<hefest_fs::ops::Done, String>),
     Loaded {
         path: PathBuf,
         result: Result<Document, String>,

@@ -16,6 +16,20 @@ pub enum PromptKind {
     TerminalShell,
     /// Which agent a new agent pane runs.
     AgentName,
+    /// A workspace-relative path to create; a trailing `/` makes a folder.
+    NewFile,
+    /// Where to move (rename) the workspace-relative `from`.
+    MovePath {
+        from: String,
+    },
+    /// Where to copy the workspace-relative `from`.
+    CopyPath {
+        from: String,
+    },
+    /// Confirms deleting the workspace-relative `rel` (the answer must be y or yes).
+    DeletePath {
+        rel: String,
+    },
 }
 
 impl PromptKind {
@@ -28,6 +42,10 @@ impl PromptKind {
             PromptKind::OpenFolder => "Open folder",
             PromptKind::TerminalShell => "New terminal with shell",
             PromptKind::AgentName => "New agent",
+            PromptKind::NewFile => "New file (end with / for a folder)",
+            PromptKind::MovePath { .. } => "Move / rename to",
+            PromptKind::CopyPath { .. } => "Copy to",
+            PromptKind::DeletePath { .. } => "Delete for good? y / n",
         }
     }
 

@@ -20,6 +20,7 @@ pub(crate) mod agent;
 pub(crate) mod brain;
 mod effects;
 mod events;
+mod files;
 mod find;
 pub(crate) mod git;
 mod input;

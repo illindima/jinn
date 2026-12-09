@@ -162,6 +162,12 @@ pub enum Action {
 
     /// Switches the window to another folder (fresh layout with its file tree).
     OpenWorkspace(PathBuf),
+    /// A file or folder moved from `from` to `to` (absolute paths): editors showing it,
+    /// or anything inside it, follow it.
+    FilesMoved {
+        from: PathBuf,
+        to: PathBuf,
+    },
     SetRecent(Vec<PathBuf>),
     /// Another folder was opened: start over with one tab, a welcome pane and the file tree.
     WorkspaceOpened,

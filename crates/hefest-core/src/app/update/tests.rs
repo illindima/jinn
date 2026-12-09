@@ -882,3 +882,44 @@ fn a_new_release_is_announced_and_installed_in_a_terminal() {
         Some("/opt/hefest update")
     );
 }
+
+#[test]
+fn editors_follow_moved_files_and_folders() {
+    let mut s = st();
+    open(&mut s, "/w/src/a.rs");
+    let editor = s.tab().last_main.unwrap();
+    let fx = update(
+        &mut s,
+        Action::FilesMoved {
+            from: PathBuf::from("/w/src"),
+            to: PathBuf::from("/w/lib"),
+        },
+    );
+    assert_eq!(s.paths.get(&editor), Some(&PathBuf::from("/w/lib/a.rs")));
+    assert_eq!(
+        fx,
+        vec![Effect::OpenInPane {
+            pane: editor,
+            path: PathBuf::from("/w/lib/a.rs"),
+            line: None
+        }]
+    );
+    update(
+        &mut s,
+        Action::FilesMoved {
+            from: PathBuf::from("/w/lib/a.rs"),
+            to: PathBuf::from("/w/b.rs"),
+        },
+    );
+    assert_eq!(s.paths.get(&editor), Some(&PathBuf::from("/w/b.rs")));
+    // Unrelated moves leave it alone; a shared name prefix is not a parent.
+    let fx = update(
+        &mut s,
+        Action::FilesMoved {
+            from: PathBuf::from("/w/b"),
+            to: PathBuf::from("/w/c"),
+        },
+    );
+    assert!(fx.is_empty());
+    assert_consistent(&s);
+}

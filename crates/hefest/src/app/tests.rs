@@ -7,6 +7,7 @@ use std::time::Duration;
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use hefest_core::{
     AgentStatus, Config, InputEvent, Keymap, Mode, Mouse, MouseButton, MouseKind, PaneId, PaneKind,
+    PromptKind,
 };
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -1006,4 +1007,98 @@ async fn write_a_setup_creates_and_opens_the_starter_file() {
             .unwrap()
             .contains("files")
     );
+}
+
+#[tokio::test]
+async fn file_tree_creates_moves_copies_and_deletes() {
+    let (_dir, root) = workspace();
+    let mut a = app(&root);
+    a.open_workspace(root.clone());
+    pump(&mut a, "index", |a| a.indexed).await;
+    type_keys(&mut a, "ctrl+e");
+    assert_eq!(a.state.kind_of(a.state.focused()), Some(PaneKind::FileTree));
+
+    // a: the prompt starts in the selected folder; the new file opens in an editor.
+    type_keys(&mut a, "a");
+    match &a.state.mode {
+        Mode::Prompt(p) => assert_eq!(p.text, "src/"),
+        other => panic!("no prompt: {other:?}"),
+    }
+    type_keys(&mut a, "l i b . r s enter");
+    pump(&mut a, "new file", |a| editor_text(a).is_some()).await;
+    assert!(root.join("src").join("lib.rs").is_file());
+    assert!(a.index.contains("src/lib.rs"), "the tree shows it at once");
+    assert_eq!(a.state.kind_of(a.state.focused()), Some(PaneKind::Editor));
+    let editor = a.state.focused();
+
+    // Unsaved edits block moving the folder they are in.
+    type_keys(
+        &mut a,
+        "x ctrl+e r backspace backspace backspace c o d e enter",
+    );
+    assert_eq!(a.state.status.as_ref().unwrap().level, StatusLevel::Warn);
+    assert!(root.join("src").is_dir());
+    type_keys(&mut a, "ctrl+] right ctrl+s");
+    pump(&mut a, "save", |a| a.docs.dirty().is_empty()).await;
+
+    // r: the folder moves and the editor follows the file.
+    type_keys(
+        &mut a,
+        "ctrl+e r backspace backspace backspace c o d e enter",
+    );
+    let moved = root.join("code").join("lib.rs");
+    pump(&mut a, "move", |a| {
+        a.state.paths.get(&editor) == Some(&moved)
+    })
+    .await;
+    assert!(!root.join("src").exists());
+    assert_eq!(std::fs::read_to_string(&moved).unwrap(), "x");
+    pump(&mut a, "reload", |a| {
+        a.panes
+            .get(editor)
+            .and_then(|p| p.doc())
+            .is_some_and(|d| d.borrow().path.as_ref() == Some(&moved))
+    })
+    .await;
+    pump(&mut a, "rescan", |a| a.index.contains("code/main.rs")).await;
+    assert!(!a.index.contains("src/main.rs"));
+
+    // c: copies; an existing name is refused.
+    a.dispatch(Action::OpenPrompt {
+        kind: PromptKind::CopyPath {
+            from: "notes.txt".into(),
+        },
+        text: String::new(),
+    });
+    type_keys(&mut a, "c o d e / enter");
+    pump(&mut a, "copy", |a| a.index.contains("code/notes.txt")).await;
+    assert!(root.join("notes.txt").is_file());
+    a.dispatch(Action::OpenPrompt {
+        kind: PromptKind::CopyPath {
+            from: "notes.txt".into(),
+        },
+        text: String::new(),
+    });
+    type_keys(&mut a, "c o d e enter");
+    pump(&mut a, "refusal", |a| {
+        a.state
+            .status
+            .as_ref()
+            .is_some_and(|s| s.text.contains("already exists"))
+    })
+    .await;
+
+    // d: only y deletes.
+    let delete = || Action::OpenPrompt {
+        kind: PromptKind::DeletePath { rel: "code".into() },
+        text: String::new(),
+    };
+    a.dispatch(delete());
+    type_keys(&mut a, "n enter");
+    assert!(root.join("code").is_dir());
+    a.dispatch(delete());
+    type_keys(&mut a, "y enter");
+    pump(&mut a, "delete", |a| !a.index.contains("code/main.rs")).await;
+    assert!(!root.join("code").exists());
+    assert!(!a.index.contains("code/notes.txt"));
 }

@@ -162,6 +162,12 @@ start/end, `option+left/right` by word and `cmd+backspace` to delete to the line
 `ctrl+]` and `ctrl+q` stay `ctrl`, because the terminal itself owns `cmd+]` (iTerm2's
 panes), `cmd+q`, `cmd+t` and `cmd+n`. Choose explicitly with `keymap.modifier = "cmd" | "ctrl" | "auto"`.
 
+**In the file tree:** `a` new file in the selected folder (end the name with `/` for a
+folder), `r` move or rename, `c` copy (a name ending in `/`, or an existing folder, keeps the
+name), `d` / `delete` delete (asks first, `y` confirms). Paths are relative to the workspace,
+missing folders are made, and nothing is overwritten. Editors follow a moved file; files with
+unsaved changes cannot be moved or deleted. The palette has *New file or folder…* too.
+
 Set `keymap.mode: vim` in `config.yaml` for vim keys in the editor. The help pane (`F1`)
 lists every key for the modifier in use.
 

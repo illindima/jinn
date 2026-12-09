@@ -339,6 +339,22 @@ pub fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             }
         }
         Action::OpenWorkspace(path) => fx.push(Effect::OpenWorkspace(path)),
+        Action::FilesMoved { from, to } => {
+            for (pane, path) in &mut state.paths {
+                if let Ok(rest) = path.strip_prefix(&from) {
+                    *path = if rest.as_os_str().is_empty() {
+                        to.clone()
+                    } else {
+                        to.join(rest)
+                    };
+                    fx.push(Effect::OpenInPane {
+                        pane: *pane,
+                        path: path.clone(),
+                        line: None,
+                    });
+                }
+            }
+        }
         Action::SetRecent(recent) => state.recent = recent,
         Action::WorkspaceOpened => {
             fx.extend(state.panes.keys().map(|id| Effect::DropPane(*id)));

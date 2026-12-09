@@ -181,6 +181,23 @@ const MOVE_CMD: &[(&str, &str)] = &[
     ("cmd+backspace", "Delete to line start"),
 ];
 
+/// Keys in the file tree (handled by the pane, so not in the keymap).
+const TREE_KEYS: &[(&str, &str)] = &[
+    (
+        "enter / space / l",
+        "Open the file or fold the folder (h: back up)",
+    ),
+    (
+        "a",
+        "New file in the selected folder (end with / for a folder)",
+    ),
+    (
+        "r / c",
+        "Move or rename / copy (end with / to keep the name)",
+    ),
+    ("d / delete", "Delete (asks first; y confirms)"),
+];
+
 /// Keys inside the git panes (handled by the panes, so not in the keymap).
 const GIT_KEYS: &[(&str, &str)] = &[
     (
@@ -351,6 +368,7 @@ impl Pane for HelpPane {
             format!("Editor: {modifier}<letter>, as in other editors"),
             editor,
         ));
+        sections.push(("File tree".to_string(), fixed(TREE_KEYS)));
         sections.push(("Git panes".to_string(), fixed(GIT_KEYS)));
         sections.push(("Terminal".to_string(), fixed(TERMINAL_KEYS)));
         sections.push(("Agents overview".to_string(), fixed(AGENT_KEYS)));

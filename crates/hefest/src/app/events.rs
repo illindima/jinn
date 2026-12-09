@@ -110,6 +110,7 @@ impl App {
                 }
             },
             AppMsg::Fs(batch) => self.on_fs(batch),
+            AppMsg::FileOp(result) => self.file_op_done(result),
             AppMsg::DirScanned { rel, files } => {
                 Arc::make_mut(&mut self.index).replace_dir(&rel, files);
                 self.broadcast_index();

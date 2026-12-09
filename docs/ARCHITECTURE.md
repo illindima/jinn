@@ -85,7 +85,7 @@ config/           the YAML schema
 | Crate | Modules |
 |---|---|
 | `hefest-sys` | `paths` (config/data/state dirs, overrides), `terminal` (raw mode, restore, panic hook, notifications), `caps` (what the terminal supports), `input` (crossterm → `Key`), `shells` (installed shells), `process` (process trees) |
-| `hefest-fs` | `index` (`scan`, `scan_dir`, ignore rules), `watcher` (debounced, filtered batches), `search` (ripgrep's searcher, streaming hits) |
+| `hefest-fs` | `index` (`scan`, `scan_dir`, ignore rules), `watcher` (debounced, filtered batches), `search` (ripgrep's searcher, streaming hits), `ops` (create, delete, move, copy inside the workspace; returns the index changes) |
 | `hefest-git` | `status`, `log`, `refs` (parsers of git's porcelain output), `ops` (`Repo`: reads through gix, writes through the git CLI), `cli` (running git non-interactively) |
 | `hefest-term` | `terminal` (`Terminal::spawn`, the reader and waiter threads, the grid), `input` (keys, paste and mouse to bytes) |
 | `hefest-store` | `Store`: `latest_for(folder)`, `save_state`, `load_state` |

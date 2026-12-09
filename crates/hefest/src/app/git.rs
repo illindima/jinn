@@ -865,6 +865,10 @@ impl App {
                         .map(|()| Some("Stashed all changes".into()))
                 });
             }
+            kind @ (PromptKind::NewFile
+            | PromptKind::MovePath { .. }
+            | PromptKind::CopyPath { .. }
+            | PromptKind::DeletePath { .. }) => self.file_op(kind, text),
             PromptKind::TerminalShell => self.new_terminal_with(text),
             PromptKind::AgentName => self.new_agent_named(text),
             PromptKind::OpenFolder => {

@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use hefest_core::model::files::FileIndex;
-use hefest_core::{Action, Key, KeyCode, Mouse, MouseButton, MouseKind, PaneKind};
+use hefest_core::{Action, Key, KeyCode, Mouse, MouseButton, MouseKind, PaneKind, PromptKind};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
@@ -114,6 +114,39 @@ impl FileTreePane {
         } else {
             PaneOutcome::Consumed
         }
+    }
+
+    /// The folder new files go in: the selected folder, or the selected file's folder,
+    /// as a workspace-relative prefix ending in `/` (empty for the workspace itself).
+    fn target_dir(&self) -> String {
+        match self.rows.get(self.selected) {
+            Some(r) if r.is_dir => format!("{}/", r.rel),
+            Some(r) => r
+                .rel
+                .rsplit_once('/')
+                .map_or_else(String::new, |(dir, _)| format!("{dir}/")),
+            None => String::new(),
+        }
+    }
+
+    /// Opens the prompt for a file operation on the selected row.
+    fn file_op(&self, key: char) -> PaneOutcome {
+        if key == 'a' {
+            return PaneOutcome::Action(Action::OpenPrompt {
+                kind: PromptKind::NewFile,
+                text: self.target_dir(),
+            });
+        }
+        let Some(row) = self.rows.get(self.selected) else {
+            return PaneOutcome::Consumed;
+        };
+        let rel = row.rel.clone();
+        let (kind, text) = match key {
+            'r' => (PromptKind::MovePath { from: rel.clone() }, rel),
+            'c' => (PromptKind::CopyPath { from: rel.clone() }, rel),
+            _ => (PromptKind::DeletePath { rel }, String::new()),
+        };
+        PaneOutcome::Action(Action::OpenPrompt { kind, text })
     }
 
     fn collapse_or_parent(&mut self) {
@@ -289,6 +322,8 @@ impl Pane for FileTreePane {
                 }
             }
             KeyCode::Left | KeyCode::Char('h') => self.collapse_or_parent(),
+            KeyCode::Char(c @ ('a' | 'r' | 'c' | 'd')) => return self.file_op(c),
+            KeyCode::Delete => return self.file_op('d'),
             _ => return PaneOutcome::Ignored,
         }
         PaneOutcome::Consumed
@@ -406,5 +441,64 @@ mod tests {
         idx.insert("AAA.txt".to_string());
         p.on_message(PaneMsg::Index(Arc::new(idx)));
         assert_eq!(p.rows[p.selected].rel, "README.md");
+    }
+
+    fn prompt(out: PaneOutcome) -> (PromptKind, String) {
+        match out {
+            PaneOutcome::Action(Action::OpenPrompt { kind, text }) => (kind, text),
+            other => panic!("not a prompt: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn file_operations_start_from_the_selection() {
+        let mut p = tree();
+        let key = |c| Key::plain(KeyCode::Char(c));
+        // On a folder, new files go inside it.
+        assert_eq!(
+            prompt(p.handle_key(key('a'))),
+            (PromptKind::NewFile, "src/".into())
+        );
+        // On a file inside it, too.
+        p.handle_key(Key::plain(KeyCode::Enter));
+        p.handle_key(key('j'));
+        p.handle_key(key('j'));
+        assert_eq!(p.rows[p.selected].rel, "src/main.rs");
+        assert_eq!(
+            prompt(p.handle_key(key('a'))),
+            (PromptKind::NewFile, "src/".into())
+        );
+        // At the top level, in the workspace itself.
+        p.handle_key(Key::plain(KeyCode::End));
+        assert_eq!(
+            prompt(p.handle_key(key('a'))),
+            (PromptKind::NewFile, String::new())
+        );
+        assert_eq!(
+            prompt(p.handle_key(key('r'))),
+            (
+                PromptKind::MovePath {
+                    from: "README.md".into()
+                },
+                "README.md".into()
+            )
+        );
+        assert_eq!(
+            prompt(p.handle_key(key('c'))),
+            (
+                PromptKind::CopyPath {
+                    from: "README.md".into()
+                },
+                "README.md".into()
+            )
+        );
+        let delete = (
+            PromptKind::DeletePath {
+                rel: "README.md".into(),
+            },
+            String::new(),
+        );
+        assert_eq!(prompt(p.handle_key(key('d'))), delete);
+        assert_eq!(prompt(p.handle_key(Key::plain(KeyCode::Delete))), delete);
     }
 }

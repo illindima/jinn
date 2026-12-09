@@ -85,6 +85,8 @@ commands! {
     "tab.goto_9", "Tab: go to 9" => Action::GotoTab(8);
 
     "file.find", "Go to file…" => Action::OpenFinder;
+    "file.new", "New file or folder…" =>
+        Action::OpenPrompt { kind: PromptKind::NewFile, text: String::new() };
     "filetree.toggle", "File tree: open / focus / close" => Action::ToggleFileTree;
     "search.project", "Find in files (whole project)…" => Action::FindInFiles(FindRequest::PROJECT);
     "search.usages", "Find usages of the word under the cursor" => Action::FindUsages;
